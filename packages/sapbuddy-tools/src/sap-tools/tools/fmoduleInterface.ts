@@ -429,7 +429,6 @@ export function escapeOpenSqlHostVars(
       if (!SQL_START_RE.test(t)) return raw
       inSql = true
     }
-    const endsStmt = /\.\s*$/.test(t)
     // 行内 " 注释之前的代码部分才做转义，注释里的参数名不动
     let code = raw
     let comment = ""
@@ -438,6 +437,10 @@ export function escapeOpenSqlHostVars(
       code = raw.slice(0, q)
       comment = raw.slice(q)
     }
+    // 判断“SQL 语句是否结束”必须只看代码部分：ABAP 的 SQL 常以 `.\"#EC CI_…` 伪注释结尾，
+    // 若用整行（含注释）判尾，`. ` 后跟 `\"` 注释会被误判为“语句未结束”，
+    // 于是把紧随其后的普通 ABAP（如 IF 里的接口参数）也当成 SQL 误补 @。
+    const endsStmt = /\.\s*$/.test(code)
     // Pass A：INTO [TABLE] <主机变量> 是结构化位置，对任意标识符补 @（已带 @ / @(…) / CORRESPONDING 除外）
     code = code.replace(
       /\bINTO\s+(TABLE\s+)?@?(?!CORRESPONDING)([A-Za-z][A-Za-z0-9_]*)\b/g,

@@ -13,6 +13,8 @@
 
 ### 修复（上一版 0.1.6 至今）
 
+- 写入工具默认**不再自动补 `@`**：`escapeOpenSqlHostVars` 的启发式扫描会误判 SQL 边界、误伤普通 ABAP 的接口参数（如 `IF IV_ZPRINT`），改为由 AI 依据当前语法自行书写 `@`，并以 `get_abap_diagnostics` 语法检查闭环兜底；`get_abap_diagnostics` 遇到 `must be escaped using @` 时会给出明确提示。如需恢复旧行为可设 `SAPBUDDY_AUTO_ESCAPE_OPENSQL=1`。
+- 写入工具 `escapeOpenSqlHostVars` 误判 SQL 语句结束：当 SQL 以 `.\"#EC CI_…` 伪注释结尾时，用整行判断「是否以 `.` 结尾」失败 → SQL 窗口不闭合，把紧随其后的普通 ABAP（如 `IF IV_ZPRINT IS INITIAL.`）也当成 SQL，给接口参数误补 `@` 导致激活报错。改为**只按行内注释之前的代码部分**判断语句结束。已加回归测试。
 - `analyze_abap_dumps` 的 FQL 上界算子误用 `lessThan`（ADT 无此算子，实测 400 `Data is invalid and could not be converted`），改为 `less`。
 - `sapTimeZoneOffset` 解析 dump 时间窗时为必填；在 `connections.example.json` 补 `+08:00` 示例，需在各连接配置中填写真实偏移（如 `+08:00`）。
 - 时间戳提取兼容真实 dump id（`/sap/bc/adt/vit/runtime/dumps/...` 前缀）。

@@ -485,3 +485,38 @@ ENDFUNCTION.`
   assert.equal(r.source.split("INTO TABLE").length - 1, 2)
   assert.ok(r.source.includes("CLEAR et_mard."))
 })
+
+// 回归：SQL 行以 `."#EC CI_…` 伪注释结尾时，不能把后续普通 ABAP 误当 SQL 补 @（真机 Z_BC_ITS_BAR_PRINT 事故）
+test("SQL 转义：SQL 行以 \".\"#EC 伪注释结尾时正确收口，后续 IF 里的接口参数不被误加 @", () => {
+  const groups = {
+    importing: [{ name: "IV_MATNR" }, { name: "IV_ZPRINT" }],
+    tables: [{ name: "ET_MAKT" }],
+  }
+  const src = `FUNCTION zfm_bar
+  IMPORTING
+    iv_matnr TYPE matnr
+    iv_zprint TYPE ze_zprint
+  TABLES
+    et_makt LIKE makt.
+
+SELECT SINGLE maktx FROM makt
+  WHERE matnr = iv_matnr INTO et_makt."#EC CI_SEL_NESTED
+
+IF iv_zprint IS INITIAL.
+  CLEAR et_makt.
+ENDIF.
+
+SELECT SINGLE maktx FROM makt
+  WHERE matnr = iv_matnr INTO et_makt."#EC CI_SEL_NESTED
+
+ENDFUNCTION.`
+  const r = escapeOpenSqlHostVars(src, groups)
+  // SQL 内接口参数要补 @
+  assert.ok(r.source.includes("WHERE matnr = @iv_matnr INTO @et_makt."), `SQL 主机变量未补 @:\n${r.source}`)
+  // 非 SQL 的 IF 里参数绝不能被补 @
+  assert.ok(r.source.includes("IF iv_zprint IS INITIAL."), `IF 里的接口参数被误加 @:\n${r.source}`)
+  assert.ok(!r.source.includes("@iv_zprint"), `IF 里出现 @iv_zprint（误伤）:\n${r.source}`)
+  assert.ok(r.source.includes("CLEAR et_makt."), "CLEAR 不应加 @")
+  // 伪注释原样保留
+  assert.ok(r.source.includes('."#EC CI_SEL_NESTED'), "伪注释应原样保留")
+})

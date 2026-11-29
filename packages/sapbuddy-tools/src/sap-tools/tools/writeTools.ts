@@ -627,7 +627,7 @@ export const replaceStringTool = {
     "  1. 参数（IMPORTING/EXPORTING/CHANGING/TABLES/EXCEPTIONS）写在 FUNCTION 行后、参数区结束句点 . 之前，保存时服务器自动提取进接口元数据（SE37 接口页）。函数体语句（如 SELECT）必须写在参数区结束句点 . 之后。模板里的独立 . 行是参数区结束符，不要删掉；如果漏写了，本工具会自动补。\n" +
     "  2. 参数不能内联声明表类型：TYPE STANDARD TABLE OF <表> / TYPE TABLE OF <表> 都会报错（SAP 报 Parameter OF declares no type）。要返回一张表，用 TABLES 段最稳（如 TABLES ET_MARC LIKE MARC，函数体用 INTO TABLE @ET_MARC）；本工具检测到内联表类型会自动中止并提示正确写法。\n" +
     "  3. TYPE 后的类型名必须是系统中真实存在的对象（本工具会校验存在性）：数据元素（如 WERKS_D、MATNR）、表类型，或表/结构（TYPE MARC、TYPE ZAIG_TEST02_S 引用该结构/表本身，合法，不拦截）。若本意是传单个字段值（如工厂代码）要用数据元素名：工厂字段是 WERKS_D 而非 WERKS（WERKS 是 INTTAB 结构）。拿不准时先 search_abap_objects 确认，或用 LIKE <表> 引用表。\n" +
-    "  3b. ⚠️ Open SQL（SELECT/INSERT/UPDATE/MODIFY/DELETE/WITH）里引用接口参数/变量必须带 @ 前缀（WHERE matnr = @iv_matnr、INTO TABLE @et_mard），否则报 The variable X must be escaped using @ / X is invalid here (due to grammar)。本工具会自动补 @ 转义，但请规范书写避免多轮往返。\n" +
+    "  3b. ⚠️ Open SQL（SELECT/INSERT/UPDATE/MODIFY/DELETE/WITH）里引用接口参数/变量必须带 @ 前缀（WHERE matnr = @iv_matnr、INTO TABLE @et_mard），否则报 The variable X must be escaped using @ / X is invalid here (due to grammar)。请自行规范书写 @（写入工具默认不再自动补）；若漏写，get_abap_diagnostics 会报 must be escaped using @ 并提示你补。\n" +
     "  4. 其它自动检查：EXPORTING 参数不能带 DEFAULT、同一参数不能同时带 DEFAULT 与 OPTIONAL（自动修正）；参数区漏写结束句点 . 会自动补；用 *\" 注释写参数会被拦截并引导改用真实声明。\n" +
     "  5. 函数模块源码请用 get_abap_object_workspace_uri 获取其自身的 /functions/groups/<函数组>/fmodules/<函数模块>/source/main 通道再编辑（函数模块可按模块名直接定位）；不要写进函数组代码文件（include/SAPL<FG>）。\n" +
     "  6. 函数模块内不要定义 FORM（内联逻辑），否则报 DATA is unexpected。函数模块直接写 PERFORM <form> ... 调用函数组 include 里的 FORM 即可（同一函数组内 FORM 与函数模块编译进同一主程序，不需要 IN PROGRAM）。\n" +
@@ -805,12 +805,15 @@ export const replaceStringTool = {
             if (typeNotes.length > 0) {
               fmNote += `\nℹ️ 类型说明: ${typeNotes.join("；")}\n`
             }
-            // Open SQL 内引用接口参数必须加 @（ABAP 主机变量转义）：自动给 SQL 语句窗口内的接口参数补 @，
-            // 避免 `INTO TABLE et_mard` / `WHERE matnr = iv_matnr` 报语法错误（真机实测两个都会报错）。
-            const sqlEsc = escapeOpenSqlHostVars(updated, fmNorm.groups)
-            if (sqlEsc.changed) {
-              updated = sqlEsc.source
-              fmNote += `\n⚙️ Open SQL 内接口参数已自动加 @ 转义（ABAP 要求 SQL 中主机变量带 @ 前缀）: ${sqlEsc.names.join(", ")}\n`
+            // Open SQL 内主机变量需要 @ 前缀——但这应由 AI 依据当前语法自己写，写工具默认不再静默改写
+            // （历史启发式扫描会误判 SQL 边界、误伤普通 ABAP 的接口参数，如 `IF IV_ZPRINT`）。
+            // 默认关闭；如需旧行为，设环境变量 SAPBUDDY_AUTO_ESCAPE_OPENSQL=1 再启用。
+            if (process.env.SAPBUDDY_AUTO_ESCAPE_OPENSQL === "1") {
+              const sqlEsc = escapeOpenSqlHostVars(updated, fmNorm.groups)
+              if (sqlEsc.changed) {
+                updated = sqlEsc.source
+                fmNote += `\n⚙️ Open SQL 内接口参数已自动加 @ 转义（ABAP 要求 SQL 中主机变量带 @ 前缀）: ${sqlEsc.names.join(", ")}\n`
+              }
             }
           }
           // ── 函数组 FORM include 参数强控：FORM 参数段内联表类型 → 自动改写为引用 tt_<表> 并补类型定义 ──
@@ -1028,6 +1031,14 @@ export const diagnosticsTool = {
         lines.push(`  [${c.severity}] 行 ${c.line}: ${c.text}`)
       }
       if (checks.length > 100) lines.push(`  ... 其余 ${checks.length - 100} 条省略`)
+      const hasEscapeErr = errors.some((c) => /must be escaped using @|invalid here \(due to grammar\)/i.test(String(c.text ?? "")))
+      if (hasEscapeErr) {
+        lines.push(
+          "\n💡 Open SQL 主机变量写法提示：上面出现 `must be escaped using @` / `invalid here (due to grammar)`，" +
+            "说明 SQL 里的主机变量/接口参数缺少 `@` 前缀。请自行给这些变量补 `@`（如 `WHERE matnr = @iv_matnr`、`INTO @lv_x`、`INTO TABLE @et_x`）后重新检查；" +
+            "写入工具默认已不再自动补 `@`。"
+        )
+      }
       lines.push(
         errors.length > 0
           ? "\n⚠️ 存在错误，建议用 replace_string_in_abap_object 修正后重新检查。"
