@@ -27,6 +27,7 @@ export declare function isCsrfError(err: unknown): boolean;
 export declare function ensureFreshSession(connId: string, maxAgeMs?: number): Promise<ADTClient>;
 /** 连接配置变更后立刻作废所有池化会话（同步、不联网），下次调用重新登录 */
 export declare function resetClients(): void;
+export declare function onClientsReset(fn: () => void): () => void;
 /** 写操作统一入口：独占锁 + 会话保鲜 + CSRF/会话失效时自动重建一次 */
 export declare function runWriteWithRecovery<T>(connId: string, run: () => Promise<T>): Promise<T>;
 /**
@@ -50,6 +51,7 @@ export declare function __setClientFactoryForTest(fn: ((conf: ConnectionConfig) 
 /** 测试专用：伪造连接会话"最近确认可用"的时间戳（验证会话保鲜窗口，生产勿调） */
 export declare function __setSessionFreshAtForTest(connId: string, timestamp: number): void;
 export declare function getConnection(id: string): ConnectionConfig;
+export declare function createIsolatedClient(connId: string): ADTClient;
 /** 获取（并懒初始化）ADTClient，自动 login */
 export declare function getClient(connId: string): Promise<ADTClient>;
 /** 释放指定连接（用于测试/连接重置） */

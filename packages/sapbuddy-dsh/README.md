@@ -2,7 +2,7 @@
 
 [![npm](https://img.shields.io/npm/v/sapbuddy-dsh)](https://www.npmjs.com/package/sapbuddy-dsh) [GitHub](https://github.com/gxx950224/sapbuddy-dsh)
 
-[SapBuddy](https://github.com/gxx950224/sapbuddy) 的 DeepSeek Harness 插件，提供 41 个 SAP ABAP 工具、12 个技能、SapBuddy agent preset 和 SAP 连接设置页。
+[SapBuddy](https://github.com/gxx950224/sapbuddy) 的 DeepSeek Harness 插件，提供 45 个 SAP ABAP 工具、13 个技能、SapBuddy agent preset 和 SAP 连接设置页。
 
 ## 安装
 
@@ -10,13 +10,13 @@
 在 DSH 的插件管理页添加：
 
 ```text
-sapbuddy-dsh@0.1.7
+sapbuddy-dsh@0.2.0
 ```
 
 也可以通过 DSH 命令行安装：
 
 ```bash
-dsh plugin --profile desktop add sapbuddy-dsh@0.1.7
+dsh plugin --profile desktop add sapbuddy-dsh@0.2.0
 ```
 
 更新已安装插件后，完整退出并重新启动 DSH，再新建会话选择 **SapBuddy**。
@@ -53,15 +53,17 @@ dsh plugin --profile desktop add sapbuddy-dsh@0.1.7
 
 如果写请求仍然收到 CSRF 或会话失效错误（例如 ABAP 侧刚重启），插件会丢弃该会话、重建连接并整体重试一次。CSRF 校验失败的请求在 SAP 侧不会执行，因此重试不会造成重复写入。上述恢复对工具层透明，不需要重启 DSH，也不需要重新切换连接。
 
+0.2.0：新增 **ABAP ADT 直接调试**（`abap_debug_run` / `abap_debug_session` / `abap_debug_control` + `abap-debug` 技能，支持报表/类/函数模块全自动调试、非阻塞 `start_listen` 外部挂载、`snapshot` 批量抓取与二合一通用驱动 `ZDBG_SAPBUDDY_RUNNER`）；新增 **对话内多系统切换**（`switch_sap_connection` 与跨系统 `connectionId`）；优化审批体验（DSH「完全权限」免弹窗、普通模式按任务一次同意覆盖多程序写入、并发批次合并弹窗）。
+
 0.1.7：`analyze_abap_dumps` 列表改为直查 SNAP（按当前连接 client、日期/时间/用户过滤，默认最多 100 条），单条详情走 ADT 标准 dump 端点，返回 ST22 同款标准结构，不再按 dump 类型解析。
 
 0.1.6 起还会识别 SAP ICM 用 `400 Session timed out`（不是 401）表示的失效会话：非 stateful 请求会自动重新登录并重试一次；仍失败则把该客户端移出连接池。错误信息会附带 HTTP 状态与 SAP 原文。`manage_text_elements` 对函数组（FUGR）会直接返回本地说明（文本池在 `L<FG>I01` 等内部程序上），不再向 ADT 发无意义请求，以免把会话踩坏。
 
 ## 工具与技能
 
-工具涵盖对象搜索与读码、代码导航、语法诊断与激活、ATC 与单元测试、SQL 查询、DDIC、文本池、屏幕文本、消息类、函数模块接口和传输请求。
+工具涵盖对象搜索与读码、代码导航、语法诊断与激活、**ABAP ADT 调试**、**多系统连接切换**、ATC 与单元测试、SQL 查询、DDIC、文本池、屏幕文本、消息类、函数模块接口和传输请求。
 
-技能包括 `abap-code-review`、`abap-explain`、`abap-templates`、`abap-wiki`、`clean-abap`、`dev-write`、`sap-abap-skills`、`translate-workflow`、`sap-fs`（四类 FS：MD + Claude 风 HTML）、`grilling`（经 sap-fs 加载的追问澄清）、`sap-reports`（经「SAP 报表」插件的 `sap_reports` 工具查询报表；该插件需另行安装：`dsh plugin --profile desktop add @gxx-labs/sap-reports-dsh@0.0.1`）、`sap-pp-bapi`（PP 标准 BAPI/FM 目录，写 PP 相关 FS 或 PP 对象 ABAP 时加载）。
+技能包括 `abap-code-review`、`abap-debug`、`abap-explain`、`abap-templates`、`abap-wiki`、`clean-abap`、`dev-write`、`sap-abap-skills`、`translate-workflow`、`sap-fs`（四类 FS：MD + Claude 风 HTML）、`grilling`（经 sap-fs 加载的追问澄清）、`sap-reports`（经「SAP 报表」插件的 `sap_reports` 工具查询报表；该插件需另行安装：`dsh plugin --profile desktop add @gxx-labs/sap-reports-dsh@0.0.1`）、`sap-pp-bapi`（PP 标准 BAPI/FM 目录，写 PP 相关 FS 或 PP 对象 ABAP 时加载）。
 
 ## 配置和写入保护
 

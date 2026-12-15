@@ -12,7 +12,8 @@
  */
 import { readFileSync } from "node:fs";
 import { sapbuddyPath } from "./sapbuddy-home.js";
-import { resolveReadOnly } from "./config.js";
+import { activeConnectionId, findConnection, matchConnection, resolveReadOnly } from "./config.js";
+import { onClientsReset } from "./adtManager.js";
 import { tools } from "./tools/index.js";
 import { resetActiveRequests } from "./taskTransport.js";
 // ── 写操作人工确认（human-in-the-loop）──
@@ -21,7 +22,68 @@ import { resetActiveRequests } from "./taskTransport.js";
 // （默认 15 分钟，可配置 approvalWindowMinutes），窗口内放行全部写操作，
 // 让 AI 一轮内连续完成多个写操作（create→replace→activate）无需逐次确认。
 let writeApprovalUntil = 0;
+const approvedWriteSessions = new Set();
 const WRITE_TOOL_NAMES = new Set(tools.filter((t) => t.write).map((t) => t.name));
+const DEBUG_TOOL_NAMES = new Set(tools.filter((t) => t.debug).map((t) => t.name));
+// ── 调试操作会话级人工确认（与代码写授权彻底隔离，按「会话 + 连接 ID」记录）──
+const approvedDebugConnections = new Set();
+let pendingDebugApproval = null;
+function debugApprovalKey(connId, sessionKey = "__global__") {
+    return `${sessionKey}::${connId.trim().toLowerCase()}`;
+}
+export function isDebugTool(name) {
+    return DEBUG_TOOL_NAMES.has(name);
+}
+export function resolveDebugConnectionKey(input) {
+    const o = (input ?? {});
+    if (typeof o.connectionId === "string" && o.connectionId.trim()) {
+        const raw = o.connectionId.trim();
+        try {
+            const matched = findConnection(raw);
+            if (matched)
+                return matched.id.toLowerCase();
+        }
+        catch { /* ignore */ }
+        return raw.toLowerCase();
+    }
+    try {
+        return activeConnectionId().toLowerCase();
+    }
+    catch {
+        return "__default__";
+    }
+}
+export function isDebugApproved(connId, sessionKey = "__global__") {
+    const key = connId ? connId.trim().toLowerCase() : resolveDebugConnectionKey();
+    return (approvedDebugConnections.has(debugApprovalKey(key, sessionKey)) ||
+        approvedDebugConnections.has(debugApprovalKey(key, "__global__")));
+}
+export function approveDebugConnection(connId, sessionKey = "__global__") {
+    const key = connId ? connId.trim().toLowerCase() : resolveDebugConnectionKey();
+    approvedDebugConnections.add(debugApprovalKey(key, sessionKey));
+    pendingDebugApproval = null;
+}
+export function markPendingDebugApproval(connId, sessionKey = "__global__") {
+    const key = connId ? connId.trim().toLowerCase() : resolveDebugConnectionKey();
+    pendingDebugApproval = { connId: key, sessionKey };
+}
+export function clearDebugApprovals(sessionKey) {
+    if (sessionKey) {
+        const prefix = `${sessionKey}::`;
+        for (const k of [...approvedDebugConnections]) {
+            if (k.startsWith(prefix))
+                approvedDebugConnections.delete(k);
+        }
+        if (pendingDebugApproval?.sessionKey === sessionKey)
+            pendingDebugApproval = null;
+        return;
+    }
+    approvedDebugConnections.clear();
+    pendingDebugApproval = null;
+}
+onClientsReset(() => {
+    clearDebugApprovals();
+});
 /** `manage_transport_requests` 中只读、不应触发审批的 action */
 const READ_ONLY_TRANSPORT_ACTIONS = new Set([
     "list_user_transports",
@@ -50,11 +112,25 @@ export function setWriteApprovalWindow(ms = 60_000) {
     // 新需求开始 → 共享传输请求重置，让本需求的对象用新请求（同需求内复用）
     resetActiveRequests();
 }
-export function isWriteApproved() {
-    return Date.now() < writeApprovalUntil;
+/** 任务/会话级写授权：批准一次后整个会话内不论修改多少程序都不再重复弹窗 */
+export function approveWriteSession(sessionKey = "__global__") {
+    approvedWriteSessions.add(sessionKey);
 }
-export function clearWriteApproval() {
-    writeApprovalUntil = 0;
+export function isWriteApproved(sessionKey) {
+    if (Date.now() < writeApprovalUntil)
+        return true;
+    if (sessionKey)
+        return approvedWriteSessions.has(sessionKey) || approvedWriteSessions.has("__global__");
+    return approvedWriteSessions.size > 0;
+}
+export function clearWriteApproval(sessionKey) {
+    if (sessionKey) {
+        approvedWriteSessions.delete(sessionKey);
+    }
+    else {
+        writeApprovalUntil = 0;
+        approvedWriteSessions.clear();
+    }
     // 需求取消/拒绝 → 共享请求一并清掉，避免残留影响下次
     resetActiveRequests();
 }
@@ -64,7 +140,7 @@ export function clearWriteApproval() {
 export function extractObjectNames(input) {
     const o = (input ?? {});
     const out = new Set();
-    for (const key of ["name", "objectName", "className", "parentName"]) {
+    for (const key of ["name", "objectName", "className", "parentName", "programName", "runnerProgram", "tableName"]) {
         const v = o[key];
         if (typeof v === "string" && v.trim())
             out.add(v.trim().toUpperCase());
@@ -106,14 +182,21 @@ export function approvalWindowMs() {
     catch { /* 默认 */ }
     return 15 * 60 * 1000;
 }
-export function handleUserMessage(text) {
+export function handleUserMessage(text, sessionKey = "__global__") {
     const t = String(text || "").trim();
     if (REJECT_RE.test(t)) {
-        clearWriteApproval();
+        clearWriteApproval(sessionKey === "__global__" ? undefined : sessionKey);
+        clearDebugApprovals(sessionKey === "__global__" ? undefined : sessionKey);
     }
     else if (CONFIRM_RE.test(t)) {
-        // 授权窗口时长可配置（settings.approvalWindowMinutes，默认 15 分钟）
-        setWriteApprovalWindow(approvalWindowMs());
+        if (pendingDebugApproval !== null) {
+            approveDebugConnection(pendingDebugApproval.connId, pendingDebugApproval.sessionKey);
+        }
+        else {
+            // 一次确认覆盖整个任务/会话
+            approveWriteSession(sessionKey);
+            setWriteApprovalWindow(approvalWindowMs());
+        }
     }
     // 中性/继续类消息不清除窗口，避免同一需求反复授权
 }
@@ -135,9 +218,9 @@ export function isReadOnly(connectionId) {
     try {
         const cfg = JSON.parse(readFileSync(sapbuddyPath("connections.json"), "utf8").toString());
         const conns = Array.isArray(cfg.connections) ? cfg.connections : [];
-        const wanted = connectionId?.toLowerCase();
-        const conn = wanted !== undefined && wanted !== ""
-            ? conns.find((c) => String(c.id ?? "").toLowerCase() === wanted)
+        const wanted = connectionId?.trim();
+        const conn = wanted
+            ? matchConnection(conns, wanted)
             : conns.find((c) => c.active === true) ?? conns[0];
         return resolveReadOnly(conn, cfg.security?.readOnly);
     }
@@ -221,5 +304,5 @@ export function namespaceViolation(input) {
 export { scanCodeViolations, scanCodeIssues, validateSourceMode } from "./code-policy.js";
 /** 工具清单（供 CLI/安装器展示） */
 export function listToolNames() {
-    return tools.map((t) => ({ name: t.name, write: !!t.write }));
+    return tools.map((t) => ({ name: t.name, write: !!t.write, ...(t.debug ? { debug: true } : {}) }));
 }

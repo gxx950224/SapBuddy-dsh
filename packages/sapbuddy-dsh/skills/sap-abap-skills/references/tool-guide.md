@@ -31,7 +31,9 @@
 ├─ DDIC 文本/域   → §9 fix_ddic_text / update_domain_properties
 ├─ 发布/传输请求  → §10 manage_transport_requests
 ├─ 画图           → §11 create_mermaid_diagram
-└─ 单元测试/ATC   → §12 run_unit_tests / run_atc_analysis
+├─ 单元测试/ATC   → §12 run_unit_tests / run_atc_analysis
+├─ ABAP 调试      → §13 abap_debug_run / abap_debug_session / abap_debug_control（先加载 abap-debug 技能）
+└─ 多系统切换     → §14 get_connected_systems / switch_sap_connection
 ```
 
 ---
@@ -271,6 +273,43 @@
 { "objectName": "ZCL_X", "objectType": "CLAS" }
 // ATC 静态检查
 { "objectName": "ZCL_X", "objectType": "CLAS", "maxResults": 50 }
+```
+
+---
+
+## §13 ABAP 调试（全系统开放，先遵循 `abap-debug` 技能）
+
+```json
+// 全自动调试报表（带选择屏幕参数 → 自动走 ZDBG_SAPBUDDY_RUNNER）
+{ "programName": "ZDEMO_REPORT", "objectType": "PROG/P",
+  "breakpoints": [{ "line": 120 }],
+  "selectionParams": [{ "name": "S_BNAME", "kind": "S", "sign": "I", "option": "EQ", "low": "SAPUSER" }],
+  "inspectVariables": ["SY-SUBRC"], "inspectTables": ["GT_OUT"], "afterStop": "terminate" }
+
+// 全自动调试函数模块（带 JSON 入参 → 走 v2 通用驱动）
+{ "programName": "Z_DEMO_FM", "objectType": "FUGR/FF",
+  "funcParams": { "IS_DATA": { "KUNNR": "0000100001" } },
+  "breakpoints": [{ "program": "ZDEMO_SUB", "objectType": "PROG/P", "line": 225 }],
+  "afterStop": "pause" }
+
+// 外部挂载标准流：先设断点 → start_listen（非阻塞）→ 通知用户触发 → 命中后用 snapshot 一次取完
+{ "action": "set_breakpoint", "programName": "Z_DEMO_FM", "objectType": "FUGR/FF", "line": 80 }
+{ "action": "start_listen", "user": "RFC_USER" }
+// 停在断点后一次批量抓堆栈 + 多个变量 + 多个内表（省轮次）
+{ "action": "snapshot", "variableNames": ["SY-SUBRC", "P_FLAG"], "tableNames": ["S_VKORG[]", "GT_OUT"], "maxRows": 20 }
+```
+
+---
+
+## §14 多系统查询与切换
+
+```json
+// 查看全部已配置系统（含客户端号、T000 写权限、只读策略）
+{}
+// 对话内直接切换默认连接（支持连接 ID / 名称 / 唯一客户端号）
+{ "connectionId": "100" }
+// 或不改默认连接，直接在任意工具参数中传 connectionId 跨系统调用
+{ "connectionId": "800", "tableName": "T001", "rowLimit": 20 }
 ```
 
 ---

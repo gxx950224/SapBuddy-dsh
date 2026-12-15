@@ -9,5 +9,7 @@ export interface ToolDef {
     execute(args: Record<string, unknown>): Promise<string>;
     /** 写操作标记：只读模式下被拒绝 */
     write?: boolean;
+    /** 调试操作标记：全系统开放，但需独立的「会话 + 连接 ID」人工确认，与代码写权限隔离 */
+    debug?: boolean;
 }
 export declare const tools: ToolDef[];

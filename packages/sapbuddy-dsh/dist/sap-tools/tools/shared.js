@@ -13,7 +13,7 @@ export const DEFAULT_SEARCH_TYPES = [
 export const connectionIdSchema = z
     .string()
     .optional()
-    .describe("SAP 连接 ID，只允许用户当前启用的连接；省略时使用当前连接，禁止自动切换系统");
+    .describe("SAP 连接（支持连接 ID、名称或唯一客户端号，如 \"dev\"、\"开发\"、\"100\"、\"800\"）；省略时使用当前默认连接");
 export const objectTypeSchema = z
     .string()
     .optional()
@@ -64,17 +64,22 @@ export function toToolError(err) {
     };
     return `工具执行失败 [${failure.code}]: ${message}\n\n${advice[failure.code] || "请根据具体错误修正请求，不要重复相同的失败操作。"}`;
 }
-/** 校验 connectionId 或取默认（当前启用连接，无标记则第一个） */
+/** 校验 connectionId 或取默认（当前启用连接，无标记则第一个）；支持传 ID / 名称 / 唯一客户端号 */
 export async function resolveConnectionId(connectionId) {
     checkCancelled();
-    const { getConfig, activeConnectionId } = await import("../config.js");
-    if (getConfig().connections.length === 0)
+    const { getConfig, activeConnectionId, findConnection } = await import("../config.js");
+    const conns = getConfig().connections;
+    if (conns.length === 0)
         throw new Error("没有配置任何 SAP 连接");
-    const active = activeConnectionId();
-    if (connectionId && connectionId.toLowerCase() !== active.toLowerCase()) {
-        throw new Error(`连接范围拦截：当前启用连接为「${active}」，禁止访问「${connectionId}」。连接失败或对象不存在时也不得自动切换系统。请用户在连接设置中明确切换后再操作。`);
+    if (connectionId && connectionId.trim()) {
+        const matched = findConnection(connectionId);
+        if (!matched) {
+            const available = conns.map((c) => `${c.id}${c.name && c.name !== c.id ? `(${c.name})` : ""}[${c.client}]`).join(", ");
+            throw new Error(`未知的连接 "${connectionId}"。可用连接: ${available}。请先用 get_connected_systems 查看已配置的连接。`);
+        }
+        return matched.id;
     }
-    return active;
+    return activeConnectionId();
 }
 /** 按名称+类型搜索对象，返回第一条结果的完整信息（含 URI）
  * opts.includeDirectRead=false 时跳过 include 通用通道直读回退（写操作专用：保持原函数组解析行为） */

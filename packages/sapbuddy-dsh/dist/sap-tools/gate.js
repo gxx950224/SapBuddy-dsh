@@ -11,7 +11,7 @@
  * 权威校验（开发客户端守卫 assertDevClient、硬编码中文/裸类型扫描、审计）保留在
  * 工具 execute 路径（index.ts），与 pi 版 registerSapTools 包装一致。
  */
-import { isWriteTool, isWriteApproved, handleUserMessage, isReadOnly, namespaceViolation, approvalWindowMs, setWriteApprovalWindow } from "./register.js";
+import { isWriteTool, isWriteApproved, approveWriteSession, isDebugTool, isDebugApproved, approveDebugConnection, markPendingDebugApproval, resolveDebugConnectionKey, handleUserMessage, isReadOnly, namespaceViolation, approvalWindowMs, setWriteApprovalWindow } from "./register.js";
 import { isConnectionDirty } from "./adtManager.js";
 import { sapbuddyHome, sapbuddyPath } from "./sapbuddy-home.js";
 /** 敏感配置文件清单（禁止 AI 读写；位置无关）。MCP 配置由 DSH 内置 dsh-mcp-client 管理（profile patch），不在本目录保护范围内。 */
@@ -95,15 +95,27 @@ export function decideWriteApproval(input) {
                 `注意：放行后仍受开发客户端守卫（T000.CCCATEGORY）与人工确认约束。`,
         };
     }
-    if (input.connectionDirty && input.toolName !== "get_connected_systems") {
-        return { kind: "deny", reason: "⛔ SAP 连接配置已变更，必须先调用 get_connected_systems 确认当前连接，然后再重试本操作。" };
+    if (input.connectionDirty && input.toolName !== "get_connected_systems" && input.toolName !== "switch_sap_connection") {
+        return { kind: "deny", reason: "⛔ SAP 连接配置已变更，必须先调用 get_connected_systems 或 switch_sap_connection 确认当前连接，然后再重试本操作。" };
     }
     const ns = namespaceViolation(input.args);
     if (ns)
         return { kind: "deny", reason: `⛔ ${ns}` };
-    if (input.windowApproved)
+    if (input.fullAccess || input.windowApproved)
         return { kind: "allow" };
-    return { kind: "ask", reason: "写操作需要人工确认：请回复“确认/批准”开启授权窗口，或在审批提示中批准本次操作。" };
+    return { kind: "ask", reason: "写操作需要人工确认：本次批准后，当前任务内后续所有代码写入与激活均自动放行，不再重复弹窗。请回复“确认/批准”或在审批弹窗中批准。" };
+}
+/** 调试审批纯决策函数：全系统放开（不受 readOnly/T000/命名空间限制），完全权限免弹窗，普通模式按「会话 + 连接 ID」人工确认一次 */
+export function decideDebugApproval(input) {
+    if (input.connectionDirty && input.toolName !== "get_connected_systems" && input.toolName !== "switch_sap_connection") {
+        return { kind: "deny", reason: "⛔ SAP 连接配置已变更，必须先调用 get_connected_systems 或 switch_sap_connection 确认当前连接，然后再重试本操作。" };
+    }
+    if (input.fullAccess || input.sessionApproved)
+        return { kind: "allow" };
+    return {
+        kind: "ask",
+        reason: `调试操作（连接 ${input.connectionId}）需要人工确认：批准后当前任务内该连接的后续调试将自动放行（不影响代码写入权限；切换 SAP 系统将重新确认）。请回复“确认/批准”或在审批弹窗中批准。`,
+    };
 }
 /**
  * abap_wiki 知识库只读门禁：mcp__abap_wiki__ 写类工具（append/create/update/patch/delete/rename 等）
@@ -138,12 +150,36 @@ function writeConnectionId(args) {
     const value = args?.connectionId;
     return typeof value === "string" && value.length > 0 ? value : undefined;
 }
+function sessionKeyOf(agent) {
+    const s = agent?.session;
+    const id = s?.id ?? s?.sessionId;
+    return typeof id === "string" && id.trim() ? id.trim() : "__global__";
+}
+/** 检测当前 DSH 会话是否开启了「完全权限」（danger-full-access） */
+export function isFullAccessSession(ctx, agent) {
+    const session = agent?.session;
+    if (!session)
+        return false;
+    try {
+        const presets = ctx.get("permissionPresets");
+        if (typeof presets?.current === "function" && presets.current(session) === "danger-full-access") {
+            return true;
+        }
+    }
+    catch { /* ignore */ }
+    return false;
+}
 const defaultDeps = {
     isReadOnly,
     isConnectionDirty,
     isWriteApproved,
+    approveWriteSession,
     approvalWindowMs,
     setWriteApprovalWindow,
+    isDebugApproved,
+    approveDebugConnection,
+    markPendingDebugApproval,
+    resolveDebugConnectionKey,
     handleUserMessage,
 };
 /**
@@ -154,8 +190,11 @@ const defaultDeps = {
  */
 export function installWriteGate(ctx, deps = {}) {
     const d = { ...defaultDeps, ...deps };
+    const checkFullAccess = (agent) => (d.isFullAccess ? d.isFullAccess(agent) : isFullAccessSession(ctx, agent));
     const disposers = [];
     const tools = ctx.get("tools");
+    const pendingByCallId = new Map();
+    const inflightApprovals = new Map();
     // 1) 同步单调硬规则 guard（配置保护对所有工具生效；写门禁仅对写工具）
     if (tools?.guard) {
         disposers.push(tools.guard((exec) => {
@@ -166,6 +205,19 @@ export function installWriteGate(ctx, deps = {}) {
             const cv = configPathViolation(exec.name, exec.arguments);
             if (cv)
                 return cv;
+            const sessionKey = sessionKeyOf(exec.agent);
+            const fullAccess = checkFullAccess(exec.agent);
+            if (isDebugTool(exec.name)) {
+                const connKey = d.resolveDebugConnectionKey(exec.arguments);
+                const decision = decideDebugApproval({
+                    toolName: exec.name,
+                    connectionId: connKey,
+                    connectionDirty: d.isConnectionDirty(),
+                    sessionApproved: d.isDebugApproved(connKey, sessionKey),
+                    fullAccess,
+                });
+                return decision.kind === "deny" ? decision.reason : undefined;
+            }
             if (!isWriteTool(exec.name, exec.arguments))
                 return undefined;
             const decision = decideWriteApproval({
@@ -173,13 +225,33 @@ export function installWriteGate(ctx, deps = {}) {
                 args: exec.arguments,
                 readOnly: d.isReadOnly(writeConnectionId(exec.arguments)),
                 connectionDirty: d.isConnectionDirty(),
-                windowApproved: d.isWriteApproved(),
+                windowApproved: d.isWriteApproved(sessionKey),
+                fullAccess,
             });
             return decision.kind === "deny" ? decision.reason : undefined;
         }));
     }
-    // 2) pre-execute ask 门：写工具 && 窗口未开 && 非硬拒绝 → ask（GUI 审批）
+    // 2) pre-execute ask 门：完全权限免弹窗；普通模式按会话只弹一次
     disposers.push(ctx.on("tools/pre-execute", async (exec, next) => {
+        const sessionKey = sessionKeyOf(exec.agent);
+        const fullAccess = checkFullAccess(exec.agent);
+        if (isDebugTool(exec.name)) {
+            const connKey = d.resolveDebugConnectionKey(exec.arguments);
+            const decision = decideDebugApproval({
+                toolName: exec.name,
+                connectionId: connKey,
+                connectionDirty: d.isConnectionDirty(),
+                sessionApproved: d.isDebugApproved(connKey, sessionKey),
+                fullAccess,
+            });
+            if (decision.kind === "ask") {
+                d.markPendingDebugApproval(connKey, sessionKey);
+                if (exec.callId)
+                    pendingByCallId.set(exec.callId, { kind: "debug", sessionKey, connKey });
+                return { kind: "ask", reason: decision.reason };
+            }
+            return next();
+        }
         if (!isWriteTool(exec.name, exec.arguments))
             return next();
         const decision = decideWriteApproval({
@@ -187,22 +259,87 @@ export function installWriteGate(ctx, deps = {}) {
             args: exec.arguments,
             readOnly: d.isReadOnly(writeConnectionId(exec.arguments)),
             connectionDirty: d.isConnectionDirty(),
-            windowApproved: d.isWriteApproved(),
+            windowApproved: d.isWriteApproved(sessionKey),
+            fullAccess,
         });
-        if (decision.kind === "ask")
+        if (decision.kind === "ask") {
+            if (exec.callId)
+                pendingByCallId.set(exec.callId, { kind: "write", sessionKey, connKey: "*" });
             return { kind: "ask", reason: decision.reason };
+        }
         return next();
     }));
-    // approval/asked、approval/decided 是日志记录；运行时审批通过 waterfall 返回结果。
+    // Web GUI 审批弹窗前置拦截（prepend: true 确保早于 Web UI 应答器运行）：
+    // 1) 批准后立即开启会话级授权（写与调试严格隔离），后续修改其他程序不再弹窗；
+    // 2) 并发批次内多个同类工具共享同一个审批弹窗，彻底杜绝连环弹窗。
     disposers.push(ctx.on("approval/request", async (request, next) => {
-        const outcome = await next();
-        if (isWriteTool(request.toolName) && outcome === "allowed-once")
-            d.setWriteApprovalWindow(d.approvalWindowMs());
-        return outcome;
+        const toolName = request?.toolName ?? "";
+        const pending = request?.callId ? pendingByCallId.get(request.callId) : undefined;
+        const isDbg = pending ? pending.kind === "debug" : isDebugTool(toolName);
+        const isWrt = pending ? pending.kind === "write" : isWriteTool(toolName);
+        if (!isDbg && !isWrt)
+            return next();
+        const sessionKey = pending?.sessionKey ?? sessionKeyOf(request?.agent);
+        const connKey = pending?.connKey ?? (isDbg ? d.resolveDebugConnectionKey(request?.arguments) : "*");
+        const alreadyApproved = () => (isDbg ? d.isDebugApproved(connKey, sessionKey) : d.isWriteApproved(sessionKey));
+        const grant = () => {
+            if (isDbg) {
+                d.approveDebugConnection(connKey, sessionKey);
+            }
+            else {
+                d.approveWriteSession(sessionKey);
+                d.setWriteApprovalWindow(d.approvalWindowMs());
+            }
+        };
+        if (checkFullAccess(request?.agent) || alreadyApproved()) {
+            if (request?.callId)
+                pendingByCallId.delete(request.callId);
+            return "allowed-once";
+        }
+        const inflightKey = `${isDbg ? "debug" : "write"}::${sessionKey}::${connKey}`;
+        const existing = inflightApprovals.get(inflightKey);
+        if (existing) {
+            const shared = await existing;
+            if (request?.callId)
+                pendingByCallId.delete(request.callId);
+            return shared;
+        }
+        let run;
+        run = (async () => {
+            try {
+                const outcome = await next();
+                if (outcome === "allowed-once")
+                    grant();
+                return outcome;
+            }
+            finally {
+                if (inflightApprovals.get(inflightKey) === run)
+                    inflightApprovals.delete(inflightKey);
+                if (request?.callId)
+                    pendingByCallId.delete(request.callId);
+            }
+        })();
+        inflightApprovals.set(inflightKey, run);
+        return run;
+    }, { prepend: true }));
+    // 兜底：只要待审批的 callId 实际进入了 tools/execute，就证明已获批准，立刻同步开启会话授权
+    disposers.push(ctx.on("tools/execute", async (exec, next) => {
+        const pending = exec?.callId ? pendingByCallId.get(exec.callId) : undefined;
+        if (pending) {
+            pendingByCallId.delete(exec.callId);
+            if (pending.kind === "debug") {
+                d.approveDebugConnection(pending.connKey, pending.sessionKey);
+            }
+            else {
+                d.approveWriteSession(pending.sessionKey);
+                d.setWriteApprovalWindow(d.approvalWindowMs());
+            }
+        }
+        return next();
     }));
     // 3) 用户消息 → 确认词/拒绝词 → 授权窗口（headless/CLI 回退）
     disposers.push(ctx.on("agent/inbox/claimed", (payload) => {
-        d.handleUserMessage(extractUserText(payload?.message));
+        d.handleUserMessage(extractUserText(payload?.message), sessionKeyOf(payload?.agent));
     }));
     return disposers;
 }

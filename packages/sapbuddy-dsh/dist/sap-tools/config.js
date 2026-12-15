@@ -95,6 +95,51 @@ export function __setConfigForTest(cfg) {
     configOverride = cfg;
     cached = cfg ?? undefined;
 }
+/** 当前是否使用内存注入配置（如 sapbuddy-mcp 环境变量模式或单测） */
+export function hasConfigOverride() {
+    return configOverride !== null;
+}
+/**
+ * 按连接 ID / 显示名称 / 唯一客户端号匹配连接配置。
+ * 优先级：精确 id（忽略大小写）→ 唯一 name（忽略大小写）→ 唯一 client（1-3 位数字，自动补零）。
+ */
+export function matchConnection(connections, selector) {
+    const raw = String(selector ?? "").trim();
+    if (!raw || !Array.isArray(connections) || connections.length === 0)
+        return undefined;
+    const lower = raw.toLowerCase();
+    const byId = connections.find((c) => String(c.id ?? "").toLowerCase() === lower);
+    if (byId)
+        return byId;
+    const byName = connections.filter((c) => String(c.name ?? "").trim().toLowerCase() === lower);
+    if (byName.length === 1)
+        return byName[0];
+    if (/^\d{1,3}$/.test(raw)) {
+        const padded = raw.padStart(3, "0");
+        const byClient = connections.filter((c) => String(c.client ?? "").trim().padStart(3, "0") === padded);
+        if (byClient.length === 1)
+            return byClient[0];
+    }
+    return undefined;
+}
+/** 按选择器（ID / 名称 / 唯一客户端号）查找已配置连接 */
+export function findConnection(selector) {
+    return matchConnection(getConfig().connections, selector);
+}
+/** 仅在内存配置模式下切换默认连接（不写磁盘） */
+export function setInMemoryActiveConnection(id) {
+    if (!configOverride)
+        return false;
+    const target = matchConnection(configOverride.connections, id);
+    if (!target)
+        return false;
+    configOverride = {
+        ...configOverride,
+        connections: configOverride.connections.map((c) => ({ ...c, active: c.id === target.id })),
+    };
+    cached = configOverride;
+    return true;
+}
 export function getConfig() {
     if (configOverride)
         return configOverride;

@@ -1,6 +1,27 @@
 # Changelog
 
-本文件记录 `sapbuddy-dsh` 的版本变更。版本号遵循语义化：修订号（如 0.1.7）为补丁/行为修正。
+本文件记录 `sapbuddy-dsh` 的版本变更。版本号遵循语义化：次版本号（如 0.2.0）为新特性发布，修订号（如 0.1.7）为补丁/行为修正。
+
+## 0.2.0 — 2026-12-15
+
+### 新增：直接 ABAP ADT 调试能力（3 个工具 + `abap-debug` 技能）
+
+- **`abap_debug_run`（全自动无 GUI 调试）**：支持 `PROG/P`（`programrun`）、实现 `IF_OO_ADT_CLASSRUN` 的 `CLAS`（`classrun`）与函数模块 `FUGR/FF`（传 `funcParams` JSON 入参）；带选择屏幕参数/变式或函数模块调试时，自动通过二合一通用动态驱动 `ZDBG_SAPBUDDY_RUNNER` 运行期注入 `LV_PAYLOAD` 并动态 `SUBMIT` / `CALL FUNCTION`（零 `$TMP` 垃圾程序蔓延）；支持 `afterStop: "terminate" | "continue" | "pause"`（默认 `terminate` 强杀防落库）。
+- **`abap_debug_session`（断点与外部挂载）**：支持设/删/查断点，新增**非阻塞 `start_listen`**（后台挂起 SAP 调试监听并立即返回，命中瞬间自动 attach，彻底解决同步 `attach` 超时撤监听问题）、`attach`、`detach` 与清晰的 `status`（区分 `attached` / `listening` / `not_listening`）。
+- **`abap_debug_control`（交互单步与批量快照）**：新增 **`snapshot` 一次调用批量读取调用栈 + 多个变量 + 多个内表**，内表读取改为 20 行/批并发加速并自动兼容选择表 `[]` 后缀；同时支持单步（`stepInto`/`stepOver`/`stepReturn`/`continue`/`stepRunToLine`/`stepJumpToLine`）、`variables`、`table`、`stack`、`set_variable`、`terminate`。
+- **全系统开放与权限隔离**：调试工具全系统（开发/测试/生产）可用，不受 `readOnly`、`T000` 开发客户端守卫及 `Z*/Y*` 命名空间限制；采用独立非池化 ADT 客户端，避免阻塞主读写池；调试审批按 `(session, connectionId)` 严格隔离，绝不解锁代码写入。
+- **新增 `abap-debug` 技能**：内置三层适配判断（`sy-batch`、写操作红线、不明 FM 确认）与 SOP；通用驱动 ABAP 源码独立存放于 `skills/abap-debug/references/zdbg-sapbuddy-runner.abap` 按需读取，节省上下文 Token。
+
+### 新增：对话内多系统跨连接与一键切换（`switch_sap_connection`）
+
+- **`get_connected_systems`** 改为并行探测并列出全部已配置 SAP 系统（含客户端号、`T000` 写权限、只读策略与当前默认标记）。
+- **新增 `switch_sap_connection` 工具**（41 → **45 个工具**）：可在对话任务内直接从 800 正式环境查数/调试后一键切换到 100 开发环境改代码，无需手工去设置页切换；同时支持在任意工具中直接传 `connectionId`（支持连接 ID / 显示名称 / 唯一客户端号）跨系统操作。
+- 连接级 `readOnly`、`T000` 开发客户端守卫、连接池与调试审批仍按目标连接严格隔离。
+
+### 体验优化：审批弹窗与完全权限适配
+
+- DSH 会话开启「完全权限（`danger-full-access`）」时自动跳过代码写与调试审批弹窗（硬安全规则如 `readOnly`、`T000`、命名空间、`abap_wiki` 只读仍强制生效）。
+- 普通模式下，**写审批改为会话级一次同意**（同一任务内修改多个程序不再重复弹窗），并发批次同类工具自动合并为单次弹窗；调试审批按 `(session, connectionId)` 一次同意，与写授权完全隔离。
 
 ## 0.1.7 — 2026-11-19
 

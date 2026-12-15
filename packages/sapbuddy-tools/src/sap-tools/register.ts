@@ -12,6 +12,8 @@
  */
 import { readFileSync } from "node:fs"
 import { sapbuddyPath } from "./sapbuddy-home.js"
+import { activeConnectionId, findConnection, matchConnection, resolveReadOnly } from "./config.js"
+import { onClientsReset } from "./adtManager.js"
 import { tools } from "./tools/index.js"
 import { resetActiveRequests } from "./taskTransport.js"
 
@@ -21,9 +23,78 @@ import { resetActiveRequests } from "./taskTransport.js"
 // （默认 15 分钟，可配置 approvalWindowMinutes），窗口内放行全部写操作，
 // 让 AI 一轮内连续完成多个写操作（create→replace→activate）无需逐次确认。
 let writeApprovalUntil = 0
+const approvedWriteSessions = new Set<string>()
 const WRITE_TOOL_NAMES = new Set(
   tools.filter((t) => t.write).map((t) => t.name),
 )
+const DEBUG_TOOL_NAMES = new Set(
+  tools.filter((t) => t.debug).map((t) => t.name),
+)
+
+// ── 调试操作会话级人工确认（与代码写授权彻底隔离，按「会话 + 连接 ID」记录）──
+const approvedDebugConnections = new Set<string>()
+let pendingDebugApproval: { connId: string; sessionKey: string } | null = null
+
+function debugApprovalKey(connId: string, sessionKey = "__global__"): string {
+  return `${sessionKey}::${connId.trim().toLowerCase()}`
+}
+
+export function isDebugTool(name: string): boolean {
+  return DEBUG_TOOL_NAMES.has(name)
+}
+
+export function resolveDebugConnectionKey(input?: unknown): string {
+  const o = (input ?? {}) as Record<string, unknown>
+  if (typeof o.connectionId === "string" && o.connectionId.trim()) {
+    const raw = o.connectionId.trim()
+    try {
+      const matched = findConnection(raw)
+      if (matched) return matched.id.toLowerCase()
+    } catch { /* ignore */ }
+    return raw.toLowerCase()
+  }
+  try {
+    return activeConnectionId().toLowerCase()
+  } catch {
+    return "__default__"
+  }
+}
+
+export function isDebugApproved(connId?: string, sessionKey = "__global__"): boolean {
+  const key = connId ? connId.trim().toLowerCase() : resolveDebugConnectionKey()
+  return (
+    approvedDebugConnections.has(debugApprovalKey(key, sessionKey)) ||
+    approvedDebugConnections.has(debugApprovalKey(key, "__global__"))
+  )
+}
+
+export function approveDebugConnection(connId?: string, sessionKey = "__global__"): void {
+  const key = connId ? connId.trim().toLowerCase() : resolveDebugConnectionKey()
+  approvedDebugConnections.add(debugApprovalKey(key, sessionKey))
+  pendingDebugApproval = null
+}
+
+export function markPendingDebugApproval(connId?: string, sessionKey = "__global__"): void {
+  const key = connId ? connId.trim().toLowerCase() : resolveDebugConnectionKey()
+  pendingDebugApproval = { connId: key, sessionKey }
+}
+
+export function clearDebugApprovals(sessionKey?: string): void {
+  if (sessionKey) {
+    const prefix = `${sessionKey}::`
+    for (const k of [...approvedDebugConnections]) {
+      if (k.startsWith(prefix)) approvedDebugConnections.delete(k)
+    }
+    if (pendingDebugApproval?.sessionKey === sessionKey) pendingDebugApproval = null
+    return
+  }
+  approvedDebugConnections.clear()
+  pendingDebugApproval = null
+}
+
+onClientsReset(() => {
+  clearDebugApprovals()
+})
 export function isWriteTool(name: string): boolean {
   return WRITE_TOOL_NAMES.has(name)
 }
@@ -32,11 +103,22 @@ export function setWriteApprovalWindow(ms = 60_000): void {
   // 新需求开始 → 共享传输请求重置，让本需求的对象用新请求（同需求内复用）
   resetActiveRequests()
 }
-export function isWriteApproved(): boolean {
-  return Date.now() < writeApprovalUntil
+/** 任务/会话级写授权：批准一次后整个会话内不论修改多少程序都不再重复弹窗 */
+export function approveWriteSession(sessionKey = "__global__"): void {
+  approvedWriteSessions.add(sessionKey)
 }
-export function clearWriteApproval(): void {
-  writeApprovalUntil = 0
+export function isWriteApproved(sessionKey?: string): boolean {
+  if (Date.now() < writeApprovalUntil) return true
+  if (sessionKey) return approvedWriteSessions.has(sessionKey) || approvedWriteSessions.has("__global__")
+  return approvedWriteSessions.size > 0
+}
+export function clearWriteApproval(sessionKey?: string): void {
+  if (sessionKey) {
+    approvedWriteSessions.delete(sessionKey)
+  } else {
+    writeApprovalUntil = 0
+    approvedWriteSessions.clear()
+  }
   // 需求取消/拒绝 → 共享请求一并清掉，避免残留影响下次
   resetActiveRequests()
 }
@@ -47,7 +129,7 @@ export function clearWriteApproval(): void {
 export function extractObjectNames(input: unknown): string[] {
   const o = (input ?? {}) as Record<string, unknown>
   const out = new Set<string>()
-  for (const key of ["name", "objectName", "className", "parentName"] as const) {
+  for (const key of ["name", "objectName", "className", "parentName", "programName", "runnerProgram", "tableName"] as const) {
     const v = o[key]
     if (typeof v === "string" && v.trim()) out.add(v.trim().toUpperCase())
   }
@@ -76,7 +158,7 @@ const CONFIRM_RE = /确认|同意|允许|批准|就这么办|执行|继续|go ah
 const REJECT_RE = /拒绝|不要|取消|算了|不干|停止|换个方案|重新来|推翻|改回|不用了|撤回|不执行|不能执行|先别|暂不|先不做|别急|别继续/i
 
 /** 授权窗口毫秒数：读配置目录 settings.json 的 approvalWindowMinutes（默认 15 分钟） */
-function approvalWindowMs(): number {
+export function approvalWindowMs(): number {
   try {
     const cfg = JSON.parse(readFileSync(sapbuddyPath("settings.json"), "utf8").toString())
     const m = Number(cfg.approvalWindowMinutes)
@@ -85,24 +167,42 @@ function approvalWindowMs(): number {
   return 15 * 60 * 1000
 }
 
-export function handleUserMessage(text: string): void {
+export function handleUserMessage(text: string, sessionKey = "__global__"): void {
   const t = String(text || "").trim()
   if (REJECT_RE.test(t)) {
-    clearWriteApproval()
+    clearWriteApproval(sessionKey === "__global__" ? undefined : sessionKey)
+    clearDebugApprovals(sessionKey === "__global__" ? undefined : sessionKey)
   } else if (CONFIRM_RE.test(t)) {
-    // 授权窗口时长可配置（settings.approvalWindowMinutes，默认 15 分钟）
-    setWriteApprovalWindow(approvalWindowMs())
+    if (pendingDebugApproval !== null) {
+      // 当前正在等待某连接的调试审批：只放行该连接的会话级调试，绝不顺带打开代码写授权窗口
+      approveDebugConnection(pendingDebugApproval.connId, pendingDebugApproval.sessionKey)
+    } else {
+      // 一次确认覆盖整个任务/会话
+      approveWriteSession(sessionKey)
+      setWriteApprovalWindow(approvalWindowMs())
+    }
   }
   // 中性/继续类消息不清除窗口，避免同一需求反复授权
 }
 
-/** 只读模式开关：connections.json 的 security.readOnly 未明确为 false 即只读
- * （与网页端默认显示"已锁定"一致：没写该项 = 只读保护开启） */
-export function isReadOnly(): boolean {
+/**
+ * 只读模式开关（连接级优先，全局兜底，fail-closed）。
+ * 每次读文件保证手工修改 connections.json 立刻生效；支持按连接 ID / 名称 / 唯一客户端号匹配。
+ */
+export function isReadOnly(connectionId?: string): boolean {
   try {
-    const cfg = JSON.parse(readFileSync(sapbuddyPath("connections.json"), "utf8").toString())
-    return cfg.security?.readOnly !== false
-  } catch { return true } // 读取/解析失败时保守只读（fail-closed，与 config.ts 的 readOnly ?? true 一致）
+    const cfg = JSON.parse(readFileSync(sapbuddyPath("connections.json"), "utf8").toString()) as {
+      connections?: Array<{ id: string; name?: string; client?: string; active?: boolean; security?: { readOnly?: boolean } }>
+      security?: { readOnly?: boolean }
+    }
+    const conns = Array.isArray(cfg.connections) ? cfg.connections : []
+    const conn = connectionId && connectionId.trim()
+      ? matchConnection(conns, connectionId)
+      : conns.find((c) => c.active === true) ?? conns[0]
+    return resolveReadOnly(conn, cfg.security?.readOnly)
+  } catch {
+    return true
+  }
 }
 
 /** 函数组内部程序是否属于客户命名空间：SAPL<FG>/L<FG><后缀>，所属函数组（FG）为 Z/Y 开头即为客户对象（SE38 可直接编辑） */
@@ -241,6 +341,6 @@ export function scanCodeViolations(code: string): string[] {
 }
 
 /** 工具清单（供 CLI/安装器展示） */
-export function listToolNames(): Array<{ name: string; write: boolean }> {
-  return tools.map((t) => ({ name: t.name, write: !!t.write }))
+export function listToolNames(): Array<{ name: string; write: boolean; debug?: boolean }> {
+  return tools.map((t) => ({ name: t.name, write: !!t.write, ...(t.debug ? { debug: true } : {}) }))
 }

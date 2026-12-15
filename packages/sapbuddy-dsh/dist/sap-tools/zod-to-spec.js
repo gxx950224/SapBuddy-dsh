@@ -90,7 +90,7 @@ function convertValue(node, isRequired, path) {
                 ...annotation,
                 type: "object",
                 properties: props,
-                additionalProperties: node.additionalProperties ?? true,
+                additionalProperties: typeof node.additionalProperties === "boolean" ? node.additionalProperties : true,
                 ...required,
             };
         }

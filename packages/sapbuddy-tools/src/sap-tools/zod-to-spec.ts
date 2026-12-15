@@ -113,7 +113,7 @@ function convertValue(node: JsNode | undefined, isRequired: boolean, path: strin
         ...annotation,
         type: "object",
         properties: props,
-        additionalProperties: node.additionalProperties ?? true,
+        additionalProperties: typeof node.additionalProperties === "boolean" ? node.additionalProperties : true,
         ...required,
       }
     }

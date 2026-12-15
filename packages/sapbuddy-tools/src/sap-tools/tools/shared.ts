@@ -15,7 +15,7 @@ export const DEFAULT_SEARCH_TYPES = [
 export const connectionIdSchema = z
   .string()
   .optional()
-  .describe("SAP 连接 ID，省略时使用 get_connected_systems 返回的第一个连接")
+  .describe("SAP 连接（支持连接 ID、名称或唯一客户端号，如 \"dev\"、\"开发\"、\"100\"、\"800\"）；省略时使用当前默认连接")
 
 export const objectTypeSchema = z
   .string()
@@ -70,11 +70,21 @@ export function toToolError(err: unknown): string {
   return `工具执行失败: ${message}\n\n可能的原因：\n- 连接 ID 错误（先用 get_connected_systems 查看可用连接）\n- SAP 账号无权限或密码过期\n- 对象不存在或名称拼写错误（可先用 search_abap_objects 确认）`
 }
 
-/** 校验 connectionId 或取默认（当前启用连接，无标记则第一个） */
+/** 校验 connectionId 或取默认（当前启用连接，无标记则第一个）；支持传 ID / 名称 / 唯一客户端号 */
 export async function resolveConnectionId(connectionId?: string): Promise<string> {
-  if (connectionId) return connectionId.toLowerCase()
-  const { getConfig, activeConnectionId } = await import("../config.js")
-  if (getConfig().connections.length === 0) throw new Error("没有配置任何 SAP 连接")
+  const { getConfig, activeConnectionId, findConnection } = await import("../config.js")
+  const conns = getConfig().connections
+  if (conns.length === 0) throw new Error("没有配置任何 SAP 连接")
+  if (connectionId && connectionId.trim()) {
+    const matched = findConnection(connectionId)
+    if (!matched) {
+      const available = conns.map((c) => `${c.id}${c.name && c.name !== c.id ? `(${c.name})` : ""}[${c.client}]`).join(", ")
+      throw new Error(
+        `未知的连接 "${connectionId}"。可用连接: ${available}。请先用 get_connected_systems 查看已配置的连接。`
+      )
+    }
+    return matched.id
+  }
   return activeConnectionId()
 }
 

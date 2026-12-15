@@ -100,7 +100,7 @@ export const adtDiscoveryTool = {
 export const documentationTool = {
     name: "abap_fs_documentation",
     title: "SapBuddy 工具文档",
-    description: "查询 SapBuddy 内置 SAP 工具（41 个）的文档与使用说明。不访问 SAP。当你不知道某个工具怎么用、或需要了解可用能力时，先调用本工具。",
+    description: "查询 SapBuddy 内置 SAP 工具（45 个）的文档与使用说明。不访问 SAP。当你不知道某个工具怎么用、或需要了解可用能力时，先调用本工具。",
     inputSchema: z.object({
         topic: z
             .string()
@@ -142,7 +142,7 @@ export const documentationTool = {
                 "- 所有请求以共享 service user 身份执行（服务端配置）\n" +
                 "- HTTP 模式可用 API key 保护（Bearer token）");
         }
-        return ("SapBuddy 41 个 SAP 工具：通过 ADT 协议连接 SAP，为 AI Agent 提供 ABAP 开发能力。\n" +
+        return ("SapBuddy 45 个 SAP 工具：通过 ADT 协议连接 SAP，为 AI Agent 提供 ABAP 开发能力。\n" +
             "可用主题: tools(工具列表), edit(编辑流程), query(查询), security(权限)。\n" +
             "典型用法: 搜索对象 -> 读源码 -> where-used 分析 -> 修改 -> 激活。");
     },

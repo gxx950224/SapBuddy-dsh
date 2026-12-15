@@ -19,7 +19,11 @@ const stubs = {
     './http-client.js': {
         createManagedAdtClient: () => { throw new Error('本测试应通过 __setClientFactoryForTest 注入客户端'); },
     },
-    './config.js': { getConfig: () => state.config, reloadConfig: () => state.config },
+    './config.js': {
+        getConfig: () => state.config,
+        reloadConfig: () => state.config,
+        matchConnection: (conns, sel) => conns.find((c) => c.id.toLowerCase() === String(sel ?? '').toLowerCase()),
+    },
     'abap-adt-api': {
         createSSLConfig: () => ({}),
         session_types: { stateful: 'stateful', stateless: 'stateless', keep: '' },

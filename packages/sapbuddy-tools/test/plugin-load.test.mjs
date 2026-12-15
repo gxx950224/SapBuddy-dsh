@@ -5,7 +5,7 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 
-test("插件注册 41 个 SAP 工具，无重名，schema 合法", async () => {
+test("插件注册 45 个 SAP 工具，无重名，schema 合法", async () => {
   const { Context } = await import("@deepseek-ai/cordis")
   const plugin = (await import("../dist/index.js")).default
   const { tools: toolDefs } = await import("../dist/sap-tools/tools/index.js")
@@ -22,7 +22,7 @@ test("插件注册 41 个 SAP 工具，无重名，schema 合法", async () => {
   // cordis 4：ctx.plugin() 同步返回，apply 在下一宏任务执行
   await new Promise((r) => setImmediate(r))
 
-  assert.equal(registered.length, 41, `应注册 41 个工具，实际 ${registered.length}`)
+  assert.equal(registered.length, 45, `应注册 45 个工具，实际 ${registered.length}`)
   const names = registered.map((d) => d.name)
   const expected = toolDefs.map((t) => t.name)
   assert.deepEqual([...names].sort(), [...expected].sort(), "注册的工具名应与 tools/index 声明一致")

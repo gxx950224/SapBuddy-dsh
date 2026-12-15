@@ -75,6 +75,14 @@ export declare function resolveReadOnly(connection: {
 export declare function loadConfig(): ServerConfig;
 /** 测试钩子：注入连接配置，避免测试依赖真实 connections.json（CI 无配置文件） */
 export declare function __setConfigForTest(cfg: ServerConfig | null): void;
+export declare function hasConfigOverride(): boolean;
+export declare function matchConnection<T extends {
+    id: string;
+    name?: string;
+    client?: string;
+}>(connections: readonly T[], selector?: string): T | undefined;
+export declare function findConnection(selector: string): ConnectionConfig | undefined;
+export declare function setInMemoryActiveConnection(id: string): boolean;
 export declare function getConfig(): ServerConfig;
 export declare function reloadConfig(): ServerConfig;
 /** 当前启用（默认）连接 ID：显式 active=true 的连接；没有则用第一个。无连接时抛错。 */

@@ -2,9 +2,16 @@
  * （如 `manage_text_elements` 的 read、`manage_transport_requests` 的查询类 action）
  * 不再被当成写工具，避免纯读操作触发审批浮层。 */
 export declare function isWriteTool(name: string, input?: unknown): boolean;
+export declare function isDebugTool(name: string): boolean;
+export declare function resolveDebugConnectionKey(input?: unknown): string;
+export declare function isDebugApproved(connId?: string, sessionKey?: string): boolean;
+export declare function approveDebugConnection(connId?: string, sessionKey?: string): void;
+export declare function markPendingDebugApproval(connId?: string, sessionKey?: string): void;
+export declare function clearDebugApprovals(sessionKey?: string): void;
 export declare function setWriteApprovalWindow(ms?: number): void;
-export declare function isWriteApproved(): boolean;
-export declare function clearWriteApproval(): void;
+export declare function approveWriteSession(sessionKey?: string): void;
+export declare function isWriteApproved(sessionKey?: string): boolean;
+export declare function clearWriteApproval(sessionKey?: string): void;
 /** 从写工具参数中提取对象名（统一大写；fileUri 取末段并去 /source/main 等子路径后缀）。
  * 除常规对象名外，也收集翻译工具的写目标（messageClass=消息类、prefix=DDIC 文本前缀、texts[].name=逐条对象名），
  * 保证审计日志能记录这类"写表"工具的改动范围。 */
@@ -43,6 +50,7 @@ export { scanCodeViolations, scanCodeIssues, validateSourceMode } from "./code-p
 export declare function listToolNames(): Array<{
     name: string;
     write: boolean;
+    debug?: boolean;
 }>;
 
 /** Configured approval window in milliseconds; defaults to fifteen minutes. */

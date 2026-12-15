@@ -1,6 +1,6 @@
 /** 工具注册表：导出全部 41 个工具（直接作为 pi customTools 注册） */
 import { z } from "zod"
-import { connectedSystemsTool } from "./connectedSystems.js"
+import { connectedSystemsTool, switchConnectionTool } from "./connectedSystems.js"
 import { searchObjectsTool } from "./searchObjects.js"
 import { getObjectLinesTool } from "./getObjectLines.js"
 import { getObjectInfoTool } from "./getObjectInfo.js"
@@ -19,6 +19,7 @@ import { translateMessageClassTool } from "./messageClassText.js"
 import { translateScreenTextTool } from "./screenText.js"
 import { readTableContentsTool } from "./dataTable.js"
 import { findCodeDefinitionTool, getClassHierarchyTool, getAbapDocumentationTool } from "./codeNav.js"
+import { debugRunTool, debugSessionTool, debugControlTool } from "./debug.js"
 
 export interface ToolDef {
   name: string
@@ -29,11 +30,14 @@ export interface ToolDef {
   execute(args: Record<string, unknown>): Promise<string>
   /** 写操作标记：只读模式下被拒绝 */
   write?: boolean
+  /** 调试操作标记：全系统开放，但需独立的「会话 + 连接 ID」人工确认，与代码写权限隔离 */
+  debug?: boolean
 }
 
 export const tools: ToolDef[] = [
-  // 基础（5）
+  // 基础（6）
   connectedSystemsTool,
+  switchConnectionTool,
   searchObjectsTool,
   getObjectLinesTool,
   getObjectInfoTool,
@@ -87,4 +91,8 @@ export const tools: ToolDef[] = [
   translateMessageClassTool,
   // 屏幕文字翻译（1）
   translateScreenTextTool,
+  // 调试器（3）
+  debugRunTool,
+  debugSessionTool,
+  debugControlTool,
 ] as unknown as ToolDef[]

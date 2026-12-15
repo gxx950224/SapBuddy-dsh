@@ -22,9 +22,20 @@ export interface DecideInput {
     readOnly: boolean;
     connectionDirty: boolean;
     windowApproved: boolean;
+    fullAccess?: boolean;
 }
-/** 纯决策函数：硬规则优先 → 授权窗口 → ask */
+/** 纯决策函数：硬规则优先 → 完全权限 / 授权窗口 → ask */
 export declare function decideWriteApproval(input: DecideInput): WriteDecision;
+export interface DecideDebugInput {
+    toolName: string;
+    connectionId: string;
+    connectionDirty: boolean;
+    sessionApproved: boolean;
+    fullAccess?: boolean;
+}
+export declare function isFullAccessSession(ctx: { get: (name: string) => unknown }, agent?: { session?: unknown }): boolean;
+/** 调试审批纯决策函数：全系统放开（不受 readOnly/T000/命名空间限制），按「会话 + 连接 ID」人工确认一次 */
+export declare function decideDebugApproval(input: DecideDebugInput): WriteDecision;
 export declare function wikiWriteViolation(name: string): string | undefined;
 /** 从 UserMessage.content 提取文本（ContentBlock[] 中取 text 块） */
 export declare function extractUserText(message: {
@@ -36,6 +47,12 @@ export interface GateDeps {
     isReadOnly: (connectionId?: string) => boolean;
     isConnectionDirty: () => boolean;
     isWriteApproved: () => boolean;
+    approvalWindowMs?: () => number;
+    setWriteApprovalWindow?: (ms?: number) => void;
+    isDebugApproved?: (connId?: string) => boolean;
+    approveDebugConnection?: (connId?: string) => void;
+    markPendingDebugApproval?: (connId?: string) => void;
+    resolveDebugConnectionKey?: (args?: unknown) => string;
     handleUserMessage: (text: string) => void;
 }
 /**

@@ -53,8 +53,8 @@ function registerOne(registry, t) {
                     const p = (args ?? {});
                     // 连接变更强制重确认（guard 已前置拦截，此处保留纵深防御）：
                     // 连接配置被修改后，除 get_connected_systems 外一律拒绝，直到确认清标记
-                    if (t.name !== "get_connected_systems" && isConnectionDirty()) {
-                        return "⛔ SAP 连接配置已变更，必须先调用 get_connected_systems 确认当前连接，然后再重试本操作。";
+                    if (t.name !== "get_connected_systems" && t.name !== "switch_sap_connection" && isConnectionDirty()) {
+                        return "⛔ SAP 连接配置已变更，必须先调用 get_connected_systems 或 switch_sap_connection 确认当前连接，然后再重试本操作。";
                     }
                     // 写工具在连接互斥锁内执行（lock→改→存→激活 原子），并在写前刷新会话：
                     // 连接切换/空闲过久后池里的 CSRF 令牌已失效，stateful 写不会被 SDK 自动重建，
@@ -67,15 +67,15 @@ function registerOne(registry, t) {
                             return t.execute(p);
                         })
                         : await t.execute(p);
-                    // 写操作成功执行 → 记审计（谁/何时/改了哪个对象）
-                    if (t.write) {
+                    // 写操作 / 调试操作成功执行 → 记审计（谁/何时/操作了哪个对象）
+                    if (t.write || t.debug) {
                         appendAudit({ event: "executed", tool: t.name, objects: extractObjectNames(p), connectionId: connId });
                     }
                     return text;
                 }
                 catch (err) {
                     const msg = err instanceof Error ? err.message : String(err);
-                    if (t.write) {
+                    if (t.write || t.debug) {
                         appendAudit({
                             event: "failed",
                             tool: t.name,

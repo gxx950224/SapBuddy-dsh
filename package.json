@@ -1,8 +1,8 @@
 {
   "name": "sapbuddy-dsh",
-  "version": "0.1.5",
+  "version": "0.2.0",
   "private": true,
-  "description": "SapBuddy on DeepSeek Harness — 41 个 SAP 工具作为 DSH 工具插件 + agent preset",
+  "description": "SapBuddy on DeepSeek Harness — 45 个 SAP 工具作为 DSH 工具插件 + agent preset",
   "license": "MIT",
   "workspaces": [
     "packages/*"

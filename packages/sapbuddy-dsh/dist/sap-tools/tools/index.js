@@ -1,4 +1,4 @@
-import { connectedSystemsTool } from "./connectedSystems.js";
+import { connectedSystemsTool, switchConnectionTool } from "./connectedSystems.js";
 import { searchObjectsTool } from "./searchObjects.js";
 import { getObjectLinesTool } from "./getObjectLines.js";
 import { getObjectInfoTool } from "./getObjectInfo.js";
@@ -17,9 +17,11 @@ import { translateMessageClassTool } from "./messageClassText.js";
 import { translateScreenTextTool } from "./screenText.js";
 import { readTableContentsTool } from "./dataTable.js";
 import { findCodeDefinitionTool, getClassHierarchyTool, getAbapDocumentationTool } from "./codeNav.js";
+import { debugRunTool, debugSessionTool, debugControlTool } from "./debug.js";
 export const tools = [
-    // 基础（5）
+    // 基础（6）
     connectedSystemsTool,
+    switchConnectionTool,
     searchObjectsTool,
     getObjectLinesTool,
     getObjectInfoTool,
@@ -73,4 +75,8 @@ export const tools = [
     translateMessageClassTool,
     // 屏幕文字翻译（1）
     translateScreenTextTool,
+    // 调试器（3）
+    debugRunTool,
+    debugSessionTool,
+    debugControlTool,
 ];

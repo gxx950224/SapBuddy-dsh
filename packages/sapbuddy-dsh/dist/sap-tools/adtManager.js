@@ -2,7 +2,7 @@ import { executionSignal, checkCancelled, runCleanup, waitForReady } from "./exe
 import { createManagedAdtClient } from "./http-client.js";
 import { createSSLConfig, session_types } from "abap-adt-api";
 import { AsyncLocalStorage } from "node:async_hooks";
-import { getConfig } from "./config.js";
+import { getConfig, matchConnection } from "./config.js";
 const pool = new Map();
 /** 会话"新鲜度"：该连接最近一次确认可用（login 成功）的时间戳。
  *  写操作前据此决定是否重新登录——见 ensureFreshSession。 */
@@ -500,12 +500,22 @@ function createAdtClient(conf) {
     return createManagedAdtClient(conf.url, conf.username, conf.password, conf.client, conf.language, options);
 }
 export function getConnection(id) {
-    const conf = getConfig().connections.find((c) => c.id === id.toLowerCase());
+    const conns = getConfig().connections;
+    const conf = matchConnection(conns, id);
     if (!conf) {
-        const available = getConfig().connections.map((c) => c.id).join(", ");
+        const available = conns.map((c) => `${c.id}${c.name && c.name !== c.id ? `(${c.name})` : ""}[${c.client}]`).join(", ");
         throw new Error(`未知的连接 ID: "${id}"。可用连接: ${available || "(无)"}。请先用 get_connected_systems 工具查看可用连接。`);
     }
     return conf;
+}
+/**
+ * 创建一个独立的（非池化）ADTClient 实例，专供调试器这类长阻塞 stateful 会话使用。
+ * 复用连接的认证/SSL 配置与测试工厂注入，但不占用主连接池与读写互斥锁，
+ * 避免调试监听或断点暂停期间阻塞普通读源码/查表工具。
+ */
+export function createIsolatedClient(connId) {
+    const conf = getConnection(connId);
+    return createAdtClient(conf);
 }
 /** 获取（并懒初始化）ADTClient，自动 login */
 export function getClient(connId) {
@@ -578,6 +588,12 @@ export async function ensureFreshSession(connId, maxAgeMs = SESSION_REUSE_MS) {
     }
     return client;
 }
+const resetListeners = new Set();
+/** 注册连接重置回调（供调试门禁/会话清理使用，避免模块循环依赖） */
+export function onClientsReset(fn) {
+    resetListeners.add(fn);
+    return () => resetListeners.delete(fn);
+}
 /**
  * 连接配置变更（切换系统/改地址/改账号）后立刻失效所有池化会话，不发起网络请求。
  * 不清池的后果：新连接复用旧系统的 cookie/CSRF 令牌，读写都会打到旧系统或直接被 SAP 拒绝。
@@ -587,6 +603,12 @@ export function resetClients() {
     clientCategoryCache.clear();
     sessionOkAt.clear();
     configEpoch++;
+    for (const fn of resetListeners) {
+        try {
+            fn();
+        }
+        catch { /* ignore */ }
+    }
 }
 /**
  * 写操作统一入口：独占锁 + 会话保鲜 + CSRF/会话失效时自动重建一次。
