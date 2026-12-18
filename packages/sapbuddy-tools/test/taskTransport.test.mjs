@@ -10,7 +10,7 @@ import assert from "node:assert/strict"
 import { createRequire } from "node:module"
 
 const require = createRequire(import.meta.url)
-const { getActiveRequest, setActiveRequest, resetActiveRequests } = require("../dist/sap-tools/taskTransport.js")
+const { getActiveRequest, setActiveRequest, clearActiveRequest, resetActiveRequests } = require("../dist/sap-tools/taskTransport.js")
 const { createObjectTool, replaceStringTool } = require("../dist/sap-tools/tools/writeTools.js")
 const { __setClientFactoryForTest, markConnectionUnhealthy } = require("../dist/sap-tools/adtManager.js")
 const { __setConfigForTest } = require("../dist/sap-tools/config.js")
@@ -141,4 +141,66 @@ test("写授权（批准/取消）重置共享请求", async () => {
   setActiveRequest("dev", "ZPKG", "REQ01")
   clearWriteApproval()
   assert.equal(getActiveRequest("dev", "ZPKG"), undefined, "取消（拒绝）应清空共享请求")
+})
+
+test("常驻 MCP 跨任务隔离：传入新 requestText 时自动新建独立请求，相同 requestText 仍复用", async () => {
+  __setConfigForTest(FAKE_DEV_CONFIG); resetActiveRequests(); markConnectionUnhealthy("dev")
+  const { client, state } = makeFakeClient()
+  __setClientFactoryForTest(() => client)
+  try {
+    const base = { objectType: "PROG/P", description: "测试", packageName: "ZPKG", connectionId: "dev" }
+    // 任务 A 对象 1：建 REQ01
+    const r1 = await createObjectTool.execute({ ...base, name: "ZTESTC1", requestText: "gxx_sapbuddy_任务A_20261218" })
+    // 任务 A 对象 2（同 requestText）：应复用 REQ01
+    const r2 = await createObjectTool.execute({ ...base, name: "ZTESTC2", requestText: "gxx_sapbuddy_任务A_20261218" })
+    // 任务 B 对象 1（新 requestText，未重置缓存）：必须建新请求 REQ02，不得误沿用 REQ01
+    const r3 = await createObjectTool.execute({ ...base, name: "ZTESTC3", requestText: "gxx_sapbuddy_任务B_20261218" })
+    assert.equal(state.createTransportCalls, 2, "两个不同任务应各自创建独立请求")
+    assert.ok(r1.includes("REQ01"), r1)
+    assert.ok(r2.includes("REQ01"), r2)
+    assert.ok(r3.includes("REQ02"), `新任务应新建 REQ02，实际: ${r3}`)
+    assert.equal(state.created[0].transport, "REQ01")
+    assert.equal(state.created[1].transport, "REQ01")
+    assert.equal(state.created[2].transport, "REQ02")
+  } finally { cleanup() }
+})
+
+test("replaceStringTool：常驻 MCP 跨任务传入新 requestText 强制新建请求，不沿用旧请求", async () => {
+  __setConfigForTest(FAKE_DEV_CONFIG); resetActiveRequests(); markConnectionUnhealthy("dev")
+  const { client, state } = makeFakeClient()
+  state.current = "DATA: lv_a TYPE i.\n"
+  __setClientFactoryForTest(() => client)
+  try {
+    const r1 = await replaceStringTool.execute({
+      fileUri: PROG_INCLUDE,
+      oldString: "DATA: lv_a TYPE i.",
+      newString: "DATA: lv_b TYPE i.",
+      requestText: "gxx_sapbuddy_ZMDMR003_20261218",
+      connectionId: "dev",
+    })
+    const r2 = await replaceStringTool.execute({
+      fileUri: PROG_INCLUDE,
+      oldString: "DATA: lv_b TYPE i.",
+      newString: "DATA: lv_c TYPE i.",
+      requestText: "gxx_sapbuddy_ZMM095_20261218",
+      connectionId: "dev",
+    })
+    assert.equal(state.createTransportCalls, 2, "不同 requestText 必须各建各的请求")
+    assert.ok(r1.includes("REQ01") && r1.includes("自动新建"), r1)
+    assert.ok(r2.includes("REQ02") && r2.includes("自动新建"), `第二次应新建 REQ02，实际: ${r2}`)
+    assert.equal(state.savedTransport, "REQ02")
+  } finally { cleanup() }
+})
+
+test("上个任务指定 requestNumber 后，新任务传 requestText 应新建请求；clearActiveRequest 清理已释放请求", async () => {
+  resetActiveRequests()
+  setActiveRequest("dev", "ZPKG", "DS4K944011")
+  assert.equal(getActiveRequest("dev", "ZPKG"), "DS4K944011", "未传 requestText 时复用")
+  assert.equal(getActiveRequest("dev", "ZPKG", "gxx_sapbuddy_新任务_20261218"), undefined, "传入新 requestText 时不复用旧 requestNumber")
+  setActiveRequest("dev", "ZPKG", "DS4K944015", "gxx_sapbuddy_新任务_20261218")
+  // 再次显式传同 requestNumber 不应抹掉 requestText
+  setActiveRequest("dev", "ZPKG", "DS4K944015")
+  assert.equal(getActiveRequest("dev", "ZPKG", "gxx_sapbuddy_新任务_20261218"), "DS4K944015")
+  clearActiveRequest("DS4K944015")
+  assert.equal(getActiveRequest("dev", "ZPKG"), undefined, "释放清理后缓存应为空")
 })

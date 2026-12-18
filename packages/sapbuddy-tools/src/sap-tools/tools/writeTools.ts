@@ -176,8 +176,8 @@ export const createObjectTool = {
     name: z.string().describe("对象名称（大写，如 ZCL_MY_CLASS）"),
     description: z.string().describe("对象描述"),
     packageName: z.string().describe("所属开发包：正式开发包名，或 $TMP（临时测试包，不进传输）；先向用户确认"),
-    requestText: z.string().optional().describe("传输请求描述（可选；未指定 requestNumber 且本需求还没有共享请求时，按此描述自动创建请求并挂载对象，推荐格式 sapbuddy_<摘要>_<YYYYMMDD>）"),
-    requestNumber: z.string().optional().describe("指定传输请求号（可选；用户已给出请求号时用用户指定的，同一需求内后续对象复用该请求）"),
+    requestText: z.string().optional().describe("传输请求描述（可选；未指定 requestNumber 时，若传入新的 requestText 会自动新建独立请求并作为本需求共享请求，相同 requestText 则复用；推荐格式 gxx_sapbuddy_<摘要>_<YYYYMMDD>）"),
+    requestNumber: z.string().optional().describe("指定传输请求号（可选；用户已给出请求号时用用户指定的，同一需求内后续未传新 requestText 的对象复用该请求）"),
     parentName: z.string().optional().describe("父对象名：函数模块(FUGR/FF)与函数组 include(FUGR/I)需要，填函数组名（没填会被拦截并提示向用户确认）；创建函数组(FUGR/F)不用填"),
     domainName: z
       .string()
@@ -273,23 +273,22 @@ export const createObjectTool = {
       const parentPath = objType === "TTYP/DA"
         ? tableTypeUrl(args.name.toUpperCase())
         : objectPath(args.objectType as never, args.name.toUpperCase(), parentName)
-      // 请求：$TMP 不建请求；正式包用本需求共享请求（用户指定 requestNumber 或自动新建，同一需求复用）
+      // 请求：$TMP 不建请求；正式包按 requestNumber > 同描述共享请求 > 新建请求 决策
       let transport: string | undefined
       const ymd = new Date().toISOString().slice(0, 10).replace(/-/g, "")
+      const reqText = args.requestText && String(args.requestText).trim() || undefined
       if (devClass.toUpperCase() !== "$TMP") {
         if (args.requestNumber && String(args.requestNumber).trim()) {
           transport = String(args.requestNumber).trim()
-          setActiveRequest(connId, devClass, transport)
+          setActiveRequest(connId, devClass, transport, reqText)
         } else {
-          transport = getActiveRequest(connId, devClass)
+          transport = getActiveRequest(connId, devClass, reqText)
         }
         if (!transport) {
           try {
-            const desc =
-              (args.requestText && String(args.requestText).trim()) ||
-              `sapbuddy_创建${args.name.toUpperCase()}_${ymd}`
+            const desc = reqText || `sapbuddy_创建${args.name.toUpperCase()}_${ymd}`
             transport = await client.createTransport(parentPath, desc, devClass)
-            setActiveRequest(connId, devClass, transport)
+            setActiveRequest(connId, devClass, transport, desc)
           } catch (e) {
             return `⚠️ 自动创建传输请求失败：${e instanceof Error ? e.message.slice(0, 120) : e}。请确认对象放到哪个请求。`
           }
@@ -642,8 +641,8 @@ export const replaceStringTool = {
     oldString: z.string().optional().describe("要替换的原文（必须恰好匹配一处，含缩进；局部替换模式用，与 fullSource 二选一）"),
     newString: z.string().optional().describe("替换后的文本（局部替换模式用）"),
     fullSource: z.string().optional().describe("完整新源码，整段覆盖整个对象（推荐新建/整体重写函数模块时用：FUNCTION + 参数段 + . + 函数体 + ENDFUNCTION.；与 oldString/newString 二选一）"),
-    requestText: z.string().optional().describe("对象无未释放请求且本需求无共享请求时，按此描述自动新建请求（可选；推荐格式：sapbuddy_<修改内容摘要>_<YYYYMMDD>，如 sapbuddy_修改ZAIR004文本_20260802）"),
-    requestNumber: z.string().optional().describe("指定传输请求号（可选；用户已给出请求号时用用户指定的，本需求内复用）。不传时优先沿用对象自身未释放请求（lock.CORRNR），没有则复用本需求共享请求，都没有才自动新建"),
+    requestText: z.string().optional().describe("对象无未释放请求且未指定 requestNumber 时，传入新描述会强制自动新建独立请求并更新本需求共享缓存（相同描述则复用）；推荐格式：gxx_sapbuddy_<修改内容摘要>_<YYYYMMDD>"),
+    requestNumber: z.string().optional().describe("指定传输请求号（可选；用户已给出请求号时用用户指定的，本需求内复用）。不传时优先沿用对象自身未释放请求（lock.CORRNR），没有则按 requestText 匹配或新建独立请求"),
     connectionId: connectionIdSchema,
   }),
   async execute(args: { fileUri: string; oldString?: string; newString?: string; fullSource?: string; requestText?: string; requestNumber?: string; connectionId?: string }): Promise<string> {
@@ -846,20 +845,21 @@ export const replaceStringTool = {
               const { getClient: gc } = await import("../adtManager.js")
               const info = await gc(finalConnId).then((c) => c.transportInfo(sourceUri))
               const devclass = String(info?.DEVCLASS || info?.PDEVCLASS || "$TMP").trim()
+              const reqText = args.requestText && String(args.requestText).trim() || undefined
               if (devclass.toUpperCase() === "$TMP") {
                 transport = undefined // $TMP 对象不建请求
               } else if (args.requestNumber && String(args.requestNumber).trim()) {
                 transport = String(args.requestNumber).trim()
-                setActiveRequest(finalConnId, devclass, transport)
+                setActiveRequest(finalConnId, devclass, transport, reqText)
               } else {
-                transport = getActiveRequest(finalConnId, devclass)
+                transport = getActiveRequest(finalConnId, devclass, reqText)
                 if (!transport) {
-                  const desc = (args.requestText && String(args.requestText).trim()) || `sapbuddy_修改${String(args.fileUri || "").split("/").pop()}_${new Date().toISOString().slice(0, 10).replace(/-/g, "")}`
+                  const desc = reqText || `sapbuddy_修改${String(args.fileUri || "").split("/").pop()}_${new Date().toISOString().slice(0, 10).replace(/-/g, "")}`
                   const newReq = await client.createTransport(sourceUri, desc, devclass)
                   if (newReq && newReq !== "") {
                     transport = newReq
                     autoCreated = true
-                    setActiveRequest(finalConnId, devclass, newReq)
+                    setActiveRequest(finalConnId, devclass, newReq, desc)
                   }
                 }
               }

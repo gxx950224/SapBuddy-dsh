@@ -2,6 +2,14 @@
 
 本文件记录 `sapbuddy-dsh` 的版本变更。版本号遵循语义化：次版本号（如 0.2.0）为新特性发布，修订号（如 0.1.7）为补丁/行为修正。
 
+## 0.2.1 — 2026-12-18
+
+### 修复：常驻进程跨任务传输请求缓存隔离
+
+- **按 `(connId, devClass, requestText)` 隔离共享传输请求**：在 `taskTransport` 中同时记录 `requestNumber` 与 `requestText`。当对象未锁定且未指定 `requestNumber` 时，传入**新的 `requestText`** 会强制自动创建独立传输请求并更新本需求缓存，彻底解决常驻 MCP 进程跨会话/跨任务误沿用上一任务请求的问题；同任务内传相同 `requestText`（或不传）仍继续复用同一请求。
+- **释放请求自动清缓存**：`manage_transport_requests(action="release")` 释放成功后自动从进程内共享请求缓存移除对应请求号，避免继续沿用已释放请求。
+- **补充回归单测**：覆盖跨任务新建请求、同描述复用、指定 `requestNumber` 后切换新 `requestText` 及释放清理场景。
+
 ## 0.2.0 — 2026-12-15
 
 ### 新增：直接 ABAP ADT 调试能力（3 个工具 + `abap-debug` 技能）

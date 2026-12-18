@@ -158,11 +158,18 @@ export const transportTool = {
             }
           }
           const reports = await client.transportRelease(args.transportNumber)
+          let releasedOk = false
           for (const r of reports ?? []) {
+            if (r["chkrun:status"] === "released") releasedOk = true
             lines.push(`  ${r["chkrun:status"] === "released" ? "✅" : "❌"} ${r["chkrun:statusText"] ?? ""}`)
             for (const m of r.messages ?? []) {
               lines.push(`    [${String(m?.["chkrun:type"] ?? "")}] ${String(m?.["chkrun:shortText"] ?? "").slice(0, 150)}`)
             }
+          }
+          if (releasedOk) {
+            await import("../taskTransport.js")
+              .then((m) => m.clearActiveRequest(args.transportNumber!))
+              .catch(() => undefined)
           }
           return lines.join("\n")
         }
