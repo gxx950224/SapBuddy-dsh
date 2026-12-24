@@ -10,13 +10,13 @@
 在 DSH 的插件管理页添加：
 
 ```text
-sapbuddy-dsh@0.2.1
+sapbuddy-dsh@0.2.2
 ```
 
 也可以通过 DSH 命令行安装：
 
 ```bash
-dsh plugin --profile desktop add sapbuddy-dsh@0.2.1
+dsh plugin --profile desktop add sapbuddy-dsh@0.2.2
 ```
 
 更新已安装插件后，完整退出并重新启动 DSH，再新建会话选择 **SapBuddy**。
@@ -52,6 +52,8 @@ dsh plugin --profile desktop add sapbuddy-dsh@0.2.1
 写操作（编辑、激活、DDIC、传输等）在进入独占写序列前会刷新会话：会话超过 5 分钟没有被确认可用就先重新登录（清空 cookie、换一份新的 CSRF 令牌）。原因是 ABAP 侧的会话空闲超时会让旧令牌失效，而 ADT 客户端 SDK 只在无状态（stateless）请求上自动重登录——有状态写请求不会，于是会出现"读源码正常、每次写都报 `CSRF 令牌验证失败`"的僵局。
 
 如果写请求仍然收到 CSRF 或会话失效错误（例如 ABAP 侧刚重启），插件会丢弃该会话、重建连接并整体重试一次。CSRF 校验失败的请求在 SAP 侧不会执行，因此重试不会造成重复写入。上述恢复对工具层透明，不需要重启 DSH，也不需要重新切换连接。
+
+0.2.2：适配 DSH 0.4.0-alpha.1——移除 DSH 已下线的 `workflow-ptc` / `tool-workflow` 预设条目与 `workflowEngine` 隔离配置，修复 SapBuddy 预设加载失败（never started）。
 
 0.2.1：修复 **传输请求共享缓存跨任务串用问题**——`taskTransport` 新增 `requestText` 匹配隔离，传入新 `requestText` 时强制新建独立传输请求（同描述仍复用），释放请求后自动清理缓存。
 

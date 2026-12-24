@@ -2,6 +2,14 @@
 
 本文件记录 `sapbuddy-dsh` 的版本变更。版本号遵循语义化：次版本号（如 0.2.0）为新特性发布，修订号（如 0.1.7）为补丁/行为修正。
 
+## 0.2.2 — 2026-12-24
+
+### 修复：适配 DSH 0.4.0-alpha.1 —— 移除已下线的 workflow 工具行
+
+- DSH 0.4.0-alpha.1 已移除 workflow 工具及其执行引擎：`@deepseek-ai/dsh-workflow-ptc`、`@deepseek-ai/dsh-tool-workflow` 不再随 DSH 提供。SapBuddy 预设的 delegation 组仍声明这两行，预设挂载时被报 `never started`，在「设置 → Agent 预设」里显示「加载失败」并无法选中。
+- 从 `packages/sapbuddy-dsh/cordis.patch.yml` 的 preset 中删除 `workflow-ptc` 与 `tool-workflow` 两个条目，并移除仅供它们使用的 `delegation.isolate.workflowEngine` 隔离配置。其余 delegation 行（tool-subagent-control / tool-subagent / tool-subagent-fork）保留。
+- 修复后 SapBuddy 预设可在 DSH 0.4.0-alpha.1 下正常挂载，45 个 SAP 工具、13 个技能与提示词注入恢复。
+
 ## 0.2.1 — 2026-12-18
 
 ### 修复：常驻进程跨任务传输请求缓存隔离

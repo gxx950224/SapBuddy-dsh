@@ -9,13 +9,13 @@ SapBuddy 的 DeepSeek Harness 插件：45 个 SAP ABAP 工具、13 个技能、S
 在 DSH 的插件管理页添加：
 
 ```text
-sapbuddy-dsh@0.2.1
+sapbuddy-dsh@0.2.2
 ```
 
 或者使用 DSH 命令行：
 
 ```bash
-dsh plugin --profile desktop add sapbuddy-dsh@0.2.1
+dsh plugin --profile desktop add sapbuddy-dsh@0.2.2
 ```
 
 安装或更新后完整退出并重启 DSH，在设置页配置 SAP 连接，新建会话选择 **SapBuddy**。需要 Node.js 22+ 和兼容的 DSH，宿主依赖要求见[插件 package.json](packages/sapbuddy-dsh/package.json)。
@@ -37,6 +37,8 @@ dsh plugin --profile desktop add sapbuddy-dsh@0.2.1
 ## 连接切换与会话自愈
 
 切换或保存 SAP 连接后，插件立刻作废进程内池化的 ADT 客户端，下一次调用按新配置重新登录；写序列进入前还会刷新会话，识别到 CSRF/会话失效时重建连接并重试一次。因此切换系统后不会再出现"读源码正常、写入一直报 `CSRF 令牌验证失败`、必须重启 DSH"的情况，详见[插件使用说明](packages/sapbuddy-dsh/README.md)。
+
+0.2.2：适配 DSH 0.4.0-alpha.1——移除 DSH 已下线的 `workflow-ptc` / `tool-workflow` 预设条目与 `workflowEngine` 隔离配置，修复 SapBuddy 预设加载失败（never started）。
 
 0.2.1：修复 **传输请求共享缓存跨任务串用问题**——`taskTransport` 新增 `requestText` 绑定与匹配，未指定 `requestNumber` 且传入新 `requestText` 时强制自动新建独立请求（同描述仍复用），并在 `manage_transport_requests(action="release")` 释放后自动清理缓存。
 
@@ -68,8 +70,8 @@ npm pack --dry-run --ignore-scripts
 
 ```bash
 cd packages/sapbuddy-dsh
-npm pack --ignore-scripts                      # 生成 sapbuddy-dsh-0.2.1.tgz
-dsh plugin --profile desktop add ./sapbuddy-dsh-0.2.1.tgz
+npm pack --ignore-scripts                      # 生成 sapbuddy-dsh-0.2.2.tgz
+dsh plugin --profile desktop add ./sapbuddy-dsh-0.2.2.tgz
 ```
 
 安装后完整退出并重新启动 DSH 生效。
