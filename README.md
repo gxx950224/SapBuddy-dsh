@@ -2,20 +2,20 @@
 
 [![npm](https://img.shields.io/npm/v/sapbuddy-dsh)](https://www.npmjs.com/package/sapbuddy-dsh) [GitHub](https://github.com/gxx950224/sapbuddy-dsh)
 
-SapBuddy 的 DeepSeek Harness 插件：45 个 SAP ABAP 工具、13 个技能、SapBuddy agent preset 和 SAP 连接设置页。支持对象搜索与读码、代码修改、语法诊断与激活、**ABAP ADT 直接调试**、**对话内多系统切换**、DDIC、传输请求及文本维护。技能现为 13 个，含 `abap-debug`（全自动与外部挂载调试）、`sap-fs`（功能规格 FS）、`grilling`（经 sap-fs 加载的追问）、`sap-reports`（经「SAP 报表」插件的 `sap_reports` 工具查询报表，需另装该插件）以及 `sap-pp-bapi`（PP 标准 BAPI/FM 目录，写 PP 相关 FS 或 PP 对象 ABAP 时加载）。
+SapBuddy 的 DeepSeek Harness 插件：45 个 SAP ABAP 工具、14 个技能、SapBuddy agent preset 和 SAP 连接设置页。支持对象搜索与读码、代码修改、语法诊断与激活、**ABAP ADT 直接调试**、**对话内多系统切换**、DDIC、传输请求及文本维护。技能现为 14 个，含 `abap-debug`（全自动与外部挂载调试）、`abap-transport-check`（非 `$TMP` 改后自动三环境对比并生成提测/上线传输请求建议清单）、`sap-fs`（功能规格 FS）、`grilling`（经 sap-fs 加载的追问）、`sap-reports`（经「SAP 报表」插件的 `sap_reports` 工具查询报表，需另装该插件）以及 `sap-pp-bapi`（PP 标准 BAPI/FM 目录，写 PP 相关 FS 或 PP 对象 ABAP 时加载）。
 
 ## 安装与升级
 
 在 DSH 的插件管理页添加：
 
 ```text
-sapbuddy-dsh@0.2.2
+sapbuddy-dsh@0.2.3
 ```
 
 或者使用 DSH 命令行：
 
 ```bash
-dsh plugin --profile desktop add sapbuddy-dsh@0.2.2
+dsh plugin --profile desktop add sapbuddy-dsh@0.2.3
 ```
 
 安装或更新后完整退出并重启 DSH，在设置页配置 SAP 连接，新建会话选择 **SapBuddy**。需要 Node.js 22+ 和兼容的 DSH，宿主依赖要求见[插件 package.json](packages/sapbuddy-dsh/package.json)。
@@ -37,6 +37,8 @@ dsh plugin --profile desktop add sapbuddy-dsh@0.2.2
 ## 连接切换与会话自愈
 
 切换或保存 SAP 连接后，插件立刻作废进程内池化的 ADT 客户端，下一次调用按新配置重新登录；写序列进入前还会刷新会话，识别到 CSRF/会话失效时重建连接并重试一次。因此切换系统后不会再出现"读源码正常、写入一直报 `CSRF 令牌验证失败`、必须重启 DSH"的情况，详见[插件使用说明](packages/sapbuddy-dsh/README.md)。
+
+0.2.3：新增 **`abap-transport-check` 技能**（13 → 14 个技能，非 `$TMP` 改后自动并行对比 DEV/QAS/PRD 三环境，拦截函数组 `UXX` 漏带同组函数、运输副本 `CORR MERG` 漏合与跨请求依赖并生成提测/上线请求清单）；将 `abap-templates` / `sap-abap-skills` / `dev-write` 拆分为渐进披露 `references/`（主文件瘦身 77%）、统一跨技能口径、泛化脱敏并新增技能同步脚本与一致性单测。
 
 0.2.2：适配 DSH 0.4.0-alpha.1——移除 DSH 已下线的 `workflow-ptc` / `tool-workflow` 预设条目与 `workflowEngine` 隔离配置，修复 SapBuddy 预设加载失败（never started）。
 
@@ -70,8 +72,8 @@ npm pack --dry-run --ignore-scripts
 
 ```bash
 cd packages/sapbuddy-dsh
-npm pack --ignore-scripts                      # 生成 sapbuddy-dsh-0.2.2.tgz
-dsh plugin --profile desktop add ./sapbuddy-dsh-0.2.2.tgz
+npm pack --ignore-scripts                      # 生成 sapbuddy-dsh-0.2.3.tgz
+dsh plugin --profile desktop add ./sapbuddy-dsh-0.2.3.tgz
 ```
 
 安装后完整退出并重新启动 DSH 生效。

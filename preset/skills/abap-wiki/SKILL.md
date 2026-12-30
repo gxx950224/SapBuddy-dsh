@@ -1,7 +1,7 @@
 ---
 name: abap-wiki
 description: >-
-  当 `mcp__abap_wiki__*` 工具可用（用户已在 DSH 配置 dsh-mcp-client 接入 abap_wiki 知识库服务）
+  当 `mcp__abap_wiki__*` 工具可用（用户已在设置-MCP 配置了 abap_wiki 知识库服务）
   且用户询问某个 SAP 对象（程序/表/函数模块/类/CDS 视图/增强/事务码等）的用途、
   业务逻辑、解释/分析、依赖、影响面时触发本技能。优先于读原始源码：
   从 abap_wiki 知识库（公司 S/4HANA 开发系统自开发对象的已分析资料，页面英文）
@@ -27,8 +27,7 @@ CDS 视图等）的技术知识库。页面内容全部是**英文**。每个对
 
 ## 前置条件
 
-- `mcp__abap_wiki__*` 工具已注册（用户已在 DSH 配置 dsh-mcp-client 接入 abap_wiki 服务，底层为
-  obsidian-vault-mcp，端口 8766）。浏览动作**一律用下面这些工具**：
+- `mcp__abap_wiki__*` 工具已注册（用户已在 MCP 配置中接入 `abap_wiki` 知识库服务，通常基于 obsidian-vault-mcp）。浏览动作**一律用下面这些工具**：
   - `mcp__abap_wiki__list_notes(path)`：列出某目录下的笔记/子目录（非递归），用于浏览目录结构
   - `mcp__abap_wiki__search_notes(folder/text/tag/...)`：按目录/全文/标签找对象，返回路径
   - `mcp__abap_wiki__read_note(path)`：读单页完整内容
@@ -38,25 +37,24 @@ CDS 视图等）的技术知识库。页面内容全部是**英文**。每个对
   （`create_note`/`append_to_note`/`update_note`/`patch_note`/`delete_note`/`rename_note`）——
   知识库由 abap_wiki 引擎生成维护，AI 不得修改。若用户要求改 wiki，直接说明"知识库只读，
   不做修改"。
-- 若 MCP 未配置但本机存在 vault 目录（如 `~/Desktop/abap_wiki/abap_wiki/`），
-  也可用 read 工具直接读其中的 Markdown 文件（路径规则见下）。
+- 若 MCP 未配置但本机存在已告知的本地 vault 目录，也可用 read 工具直接读其中的 Markdown 文件（路径规则见下）。
 
 ## 怎么浏览（导航模式，从粗到细）
 
 1. **先读总索引** `index.md`：按包和文档级别列出全部对象。
    → `read_note(path="index.md")` 或 `search_notes(folder="")`。
-2. **再读包索引页** `_packages/<包名>.md`（如 `ZFI001`）：
+2. **再读包索引页** `_packages/<包名>.md`（如 `ZFI`）：
    列出该包所有对象的 `[[链接]]` 与文档级别（L0/L1/L2）。
-   → `read_note(path="_packages/ZFI001.md")`。
+   → `read_note(path="_packages/ZFI.md")`。
 3. **最后打开具体对象页** `<包名>/<对象类型>-<对象名>.md`，
-   例如 `ZFI001/program-ZFIR015_BANK_SERCH.md`、`ZFI001/cds-view-ZFIV_ACDOCT_DDL.md`。
-   → `read_note(path="ZFI001/program-ZFIR015_BANK_SERCH.md")`。
+   例如 `ZFI/program-ZFIR001.md`、`ZFI/cds-view-ZFIV_SAMPLE.md`。
+   → `read_note(path="ZFI/program-ZFIR001.md")`。
 
 找对象时先 `search_notes(folder="<包名>")` 或 `list_notes(path="<包名>")` 缩小范围；
 标准包（AA/AB/...）里大多是 L0 空壳页，先看 `doc_level` 再决定是否精读。
 
-页面之间用**双括号链接**互相引用，例如 `[[program-ZFIR015_BANK_SERCH]]`
-对应文件 `ZFI001/program-ZFIR015_BANK_SERCH.md`。只看到链接、不知道对象在哪个包时，
+页面之间用**双括号链接**互相引用，例如 `[[program-ZFIR001]]`
+对应文件 `ZFI/program-ZFIR001.md`。只看到链接、不知道对象在哪个包时，
 去 `index.md` 或页面头部元数据里找 `devclass` 字段。
 
 ## 页面头部元数据（frontmatter）
@@ -91,14 +89,13 @@ CDS 视图等）的技术知识库。页面内容全部是**英文**。每个对
 
 ## 重点看哪里
 
-- 核心是**自开发包**（`Z*`/`Y*`，如 `ZBC`、`ZFI001`、`ZITS`、`ZMM001`、`ZPP001`、
-  `ZQM001`、`ZSD001` 等）；`_TMP_` 里是未归包的 Z 对象，同样是自开发内容。
+- 核心是**自开发包**（`Z*`/`Y*`，如 `ZBC`、`ZFI*`、`ZMM*`、`ZPP*`、`ZQM*`、`ZSD*` 等）；`_TMP_` 里是未归包的 Z 对象，同样是自开发内容。
 - 其他标准包目录（AA、AB 等）大多是**标准 SAP 对象的空壳页**（L0），价值低；
   除非问题正好是关于已收录的标准对象，否则跳过。
 
 ## 回答规则
 
-- 用双括号页面链接（例如 `[[program-ZFIR015_BANK_SERCH]]`）引用你参考的页面。
+- 用双括号页面链接（例如 `[[program-ZFIR001]]`）引用你参考的页面。
 - **不要编造**代码、字段或行为。如果某个对象只有 L0 页或库里没有，就明说「没有分析」。
 - **区分「知识库里写的」和「系统上查到的」**：如果你在线上系统核实过某个事实，
   要在回答里说明来源；知识库结论标注可信度标记（VERIFIED/INFERRED/UNVERIFIABLE）。

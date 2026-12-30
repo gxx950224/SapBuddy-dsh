@@ -2,10 +2,12 @@
 name: clean-abap
 description: >-
   Applies the SAP Clean ABAP style guide (Clean Code for ABAP) to review,
-  generate, and refactor ABAP code. Use whenever the user asks to review
-  ABAP code quality, write new ABAP code following SAP best practices,
-  refactor legacy ABAP toward modern style, or has questions about ABAP
-  naming, method design, error handling, internal tables, testing, etc.
+  generate, and refactor ABAP code. Use when the user asks to refactor legacy
+  ABAP toward modern style or asks ABAP style/design questions (naming, method
+  design, error handling, internal tables, testing).
+  DO NOT USE FOR: routine ABAP writing rules/guardrails -> dev-write;
+  full multi-tab HTML audit report -> abap-code-review;
+  syntax/release compatibility lookup -> sap-abap-skills.
 ---
 
 # Clean ABAP Skill
@@ -35,7 +37,7 @@ The full Chinese guide (4300+ lines, 17 chapters, every rule with examples) is i
 ### Names
 - Descriptive, self-explaining names. `customer` not `cust`; `is_available` not `available_flag`.
 - Classes = nouns, methods = verbs (imperative for commands: `calculate_tax`, predicative for queries: `is_empty`, `has_entries`).
-- `snake_case` for everything. No Hungarian notation, no prefixes (no `lv_`, `mv_`, `gv_`). No noise words (`data`, `info`, `object`, `temp`).
+- `snake_case` for everything. No Hungarian notation, no prefixes (no `lv_`, `mv_`, `gv_`) — **本项目例外：保留匈牙利前缀（见上方覆盖说明与 `dev-write`）**. No noise words (`data`, `info`, `object`, `temp`).
 - One word per concept; use pattern names only if you mean the pattern.
 
 ### Language

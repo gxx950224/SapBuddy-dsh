@@ -15,14 +15,14 @@ disable: false
 
 # ABAP 代码审查（基于内置 SAP 工具）
 
-一套可复用的审计流程，面向「对接外部系统（CRM/HTTP 接口）」类的 ABAP 程序，
-并产出固定格式的 HTML 审查报告。
+一套可复用的通用 ABAP 代码审计流程，覆盖报表、INCLUDE、函数模块、类与外部接口程序，
+并产出固定格式的 4 页签专业 HTML 审查报告。
 
 ## 何时使用
 
-- 用户要求对某个 ABAP 程序做「审查 / 审计 / 代码审查」，通常会给出程序名（如 `ZPPR085_NEW`）。
-- 用户希望以 HTML 形式交付 ABAP 代码审查报告。
-- 程序的数据流涉及 `ZCL_BC_API=>CALL_API`、`/UI2/CL_JSON`，或将数据在可编辑 ALV 中回写外部系统。
+- 用户要求对某个 ABAP 程序/函数模块/类做「审查 / 审计 / 代码审查」（典型如自开发 `Z*`/`Y*` 对象）。
+- 用户希望以多页签 HTML 形式交付 ABAP 代码审查报告（含逻辑解析与 ALV 字段取数表）。
+- 若程序涉及外部接口（HTTP/RFC/JSON）调用或可编辑 ALV 回写，同步重点核查接口健壮性与事务一致性。
 
 ## 前置条件
 
@@ -37,16 +37,15 @@ disable: false
 1. **获取输入。** 从用户处确认程序/函数名称以及审查范围。
 2. **读取源码（智能分步）**：
    - 对象类型：报表/程序=`PROG`、函数模块=`FUNC`、类=`CLAS`；对象名不确定先 `search_abap_objects`。
-   - **先读头部 + 事件块清单**（前 100 行），用 `search_abap_object_lines` 定位 INITIALIZATION / START-OF-SELECTION / FORM / CALL FUNCTION 关键行。
+   - **先读头部 + 事件块清单**（前 100 行）；若程序拆了多个 INCLUDE 或属于函数组，先读主程序头部 `INCLUDE` 段一次定位全部子程序（不盲猜 INCLUDE 名）；用 `search_abap_object_lines` 定位 `INITIALIZATION` / `START-OF-SELECTION` / `FORM` / `CALL FUNCTION` 关键行。
    - **再按行区间精读关键段**；程序 > 2000 行必须分步读取，禁止一次全量拉取。
-3. **存档源码（可选）。** 默认**不**在本地保存源码；仅当用户明确要求时才保存到 `output/<程序名>.abap`，便于对照。
+3. **存档源码（可选）。** 默认**不**在本地保存源码；仅当用户明确要求时才保存到 `output/<程序名>/<程序名>.abap`，便于对照。
 4. **ATC 自动检查（客观补充）。** 调用内置 `run_atc_analysis` 获取代码质量门禁的客观发现
    （语法/性能/安全/废弃用法规则），记录为「ATC 自动发现」并入报告——与 AI 静态走查互补。
-5. **收集关联对象。** 留意被 INCLUDE 的程序、配置表（`ZBCT_OUTF_CONFIG`）、
-   结构（`ZCRMS_*`、`ZBCS_*`）等引用对象，可继续用内置工具读取；用 `find_where_used` 查谁调用本程序（修改影响面）。
-6. **静态走查。** 自顶向下逐段核对 `references/checklist.md` 的每一项：
-   选择屏幕 → `INITIALIZATION` → GET_DATA（接口调用 + JSON 反序列化 + 展平）
-   → ALV 展示 → 可编辑处理 → 发送/更新命令。
+5. **收集关联对象。** 留意被 INCLUDE 的程序、自定义配置表、结构与被调用自开发函数/类，可继续用内置工具读取；用 `find_where_used` 查谁调用本程序或共用 INCLUDE（评估修改影响面）。
+6. **静态走查。** 按程序类型自顶向下逐段核对 `references/checklist.md`：
+   - 报表类：选择屏幕 → `INITIALIZATION` → 取数/计算 → ALV 展示 → 交互命令/回写；
+   - 接口/函数/类：入参校验 → 查询/计算 → 外部调用或 BAPI/BDC 过账 → 事务提交与异常返回。
    - **逻辑解析准备**：同时梳理「程序在做什么 / 怎么做」的脉络，作为「代码逻辑详细解析」子节（挂在「一、程序功能与结构概览」页签下方）的 `{{LOGIC_SECTION}}`。
    - **ALV 字段取数逻辑（仅 ALV 报表类程序）**：若程序输出为 ALV 报表，逐字段整理取数逻辑，
      一并写入 `{{LOGIC_SECTION}}`——格式为含 `<h3>ALV 字段取数逻辑</h3>` 与
@@ -57,9 +56,9 @@ disable: false
    严重度配色：红=高，黄=中，蓝=低，绿=OK。
    ⚠️ 报告篇幅控制：重点问题 ≤ 15 条、中危 ≤ 20 条、低危 ≤ 20 条（超出按影响度精选），避免报告过大。
 8. **生成 HTML 报告（需用户确认）。** 先把审查结论摘要展示给用户（问题数量/严重度分布/关键风险），**明确请求确认**后再生成文件：
-   将 `assets/report-template.html` 复制到 `output/` 目录，
+   将 `assets/report-template.html` 复制到 `output/<程序名或函数名>/` 目录，
    把每个 `{{TOKEN}}` 占位符替换为真实内容（保留现有 CSS，不要改样式），
-   保存为 `output/<程序名或函数名>_CodeReview.html`。
+   保存为 `output/<程序名或函数名>/<程序名或函数名>_CodeReview.html`。
    ⚠️ 若 write 被拦截（提示"审查 HTML 报告需人工确认"）：把结论摘要发给用户，等用户输入"确认"后重试生成。
    - 报告顶部元信息常驻；下方为「多页签」切换，**共 4 个页签**，章节顺序：
      **一、程序功能与结构概览（下方嵌入「代码逻辑详细解析」子节）→
@@ -69,7 +68,7 @@ disable: false
      `{{SUMMARY_SECTION}}`（统计+汇总表）、`{{DETAIL_ITEMS}}`/`{{MEDIUM_ITEMS}}`/`{{LOW_ITEMS}}`（重点/中危/低危）、
      `{{POSITIVES}}`（亮点）、`{{CONCLUSION_SECTION}}`（结论表+脚注）。
    - 页签切换为纯原生 JS（模板自带 `showTab()`），无外部依赖，单文件可离线打开。
-9. **交付结果。** 告知用户报告位置 `output/<程序名或函数名>_CodeReview.html`（Web 端产物面板可预览），并简要总结发现问题数量。
+9. **交付结果。** 告知用户报告位置 `output/<程序名或函数名>/<程序名或函数名>_CodeReview.html`（支持预览的宿主可同步呈现），并简要总结发现问题数量。
 
 完整清单见 `references/checklist.md`，
 交付模板见 `assets/report-template.html`。

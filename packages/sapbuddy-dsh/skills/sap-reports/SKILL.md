@@ -12,7 +12,7 @@ disable: false
 
 # sap-reports — 使用 SAP 报表插件查询报表
 
-> 报表查询走独立的 `sap_reports` 工具（「SAP 报表」插件提供），**不属于** SapBuddy 的 41 个 SAP 工具。
+> 报表查询走独立的 `sap_reports` 工具（「SAP 报表」插件提供），**不属于** SapBuddy 内置 ABAP 开发工具。
 > 错误码速查见 `references/errors.md`。
 
 ## 0. 前置检查（必须）

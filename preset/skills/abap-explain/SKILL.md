@@ -33,7 +33,7 @@ disable: false
 
 ### 0. 先查知识库（abap-wiki，当 mcp__abap_wiki__* 工具可用时强制）
 
-1. 用 skill 工具加载 abap-wiki 技能看浏览规则；或直接 `mcp__abap_wiki__search_notes` 搜对象名。
+1. 加载 `abap-wiki` 技能查看浏览规则；或直接 `mcp__abap_wiki__search_notes` 搜对象名。
 2. 找到对象页（`<包>/<类型>-<对象>.md`）→ `mcp__abap_wiki__read_note` 读取；`doc_level >= L1` 说明已有代码分析。
 3. **知识库有分析** → 以其为基础组织业务说明，用双括号链接 `[[...]]` 引用出处；再按需用 SAP 工具核实/补充，**不要从头读全量源码**（几千行程序逐行读又慢又费 token）。
 4. **知识库没有 / 只有 L0 占位页** → 明说「知识库没有分析」，再走下面的 SAP 源码流程。
@@ -43,8 +43,7 @@ disable: false
 
 ### 2. 读取源码（智能分步，大程序不全量读）
 - 对象类型：报表/程序=`PROG`、函数模块=`FUNC`、类=`CLAS`；对象名不确定先 `search_abap_objects`。
-- **先读头部 + 事件块清单**：用 `get_abap_object_lines`（前 100 行）了解选择屏幕/事件结构，
-  或用 `search_abap_object_lines` 定位 `INITIALIZATION`、`START-OF-SELECTION`、`FORM `、`PERFORM`、`CALL FUNCTION` 等关键行。
+- **先读头部 + 事件块清单**：用 `get_abap_object_lines`（前 100 行）了解选择屏幕/事件结构；若程序拆了多个 INCLUDE 或属于函数组，先读主程序头部 `INCLUDE` 段一次确认全部子程序（不盲猜 INCLUDE 名），并用 `search_abap_object_lines` 定位 `INITIALIZATION`、`START-OF-SELECTION`、`FORM `、`PERFORM`、`CALL FUNCTION` 等关键行。
 - **再按需精读关键段**（行区间读取）：主逻辑段、核心 FORM、接口调用点——避免读全量（大程序成本高）。
 - 程序 > 2000 行时**必须分步读取**，禁止一次性全量拉取。
 
@@ -115,7 +114,7 @@ disable: false
 输出后主动提供：
 - "需要我进一步解释 <某个 FORM/字段> 吗？"
 - "需要我实际查一下 <某表> 的数据样例吗？"（用 `execute_data_query` 跑 3-5 行给业务顾问直观感受）
-- "需要生成 HTML 版说明文档吗？"（output/<程序名>_LogicExplanation.html）
+- "需要生成 HTML 版说明文档吗？"（`output/<程序名>/<程序名>_LogicExplanation.html`）
 
 ## 输出原则
 

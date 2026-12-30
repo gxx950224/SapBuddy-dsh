@@ -2,7 +2,7 @@
 
 [![npm](https://img.shields.io/npm/v/sapbuddy-dsh)](https://www.npmjs.com/package/sapbuddy-dsh) [GitHub](https://github.com/gxx950224/sapbuddy-dsh)
 
-[SapBuddy](https://github.com/gxx950224/sapbuddy) 的 DeepSeek Harness 插件，提供 45 个 SAP ABAP 工具、13 个技能、SapBuddy agent preset 和 SAP 连接设置页。
+[SapBuddy](https://github.com/gxx950224/sapbuddy) 的 DeepSeek Harness 插件，提供 45 个 SAP ABAP 工具、14 个技能、SapBuddy agent preset 和 SAP 连接设置页。
 
 ## 安装
 
@@ -10,13 +10,13 @@
 在 DSH 的插件管理页添加：
 
 ```text
-sapbuddy-dsh@0.2.2
+sapbuddy-dsh@0.2.3
 ```
 
 也可以通过 DSH 命令行安装：
 
 ```bash
-dsh plugin --profile desktop add sapbuddy-dsh@0.2.2
+dsh plugin --profile desktop add sapbuddy-dsh@0.2.3
 ```
 
 更新已安装插件后，完整退出并重新启动 DSH，再新建会话选择 **SapBuddy**。
@@ -53,6 +53,8 @@ dsh plugin --profile desktop add sapbuddy-dsh@0.2.2
 
 如果写请求仍然收到 CSRF 或会话失效错误（例如 ABAP 侧刚重启），插件会丢弃该会话、重建连接并整体重试一次。CSRF 校验失败的请求在 SAP 侧不会执行，因此重试不会造成重复写入。上述恢复对工具层透明，不需要重启 DSH，也不需要重新切换连接。
 
+0.2.3：新增 **`abap-transport-check` 技能**（13 → 14 个技能，非 `$TMP` 改后自动三环境对比并生成提测/上线传输请求建议清单，拦截函数组 `UXX` 漏带同组函数与运输副本漏合）；拆分 `abap-templates` / `sap-abap-skills` / `dev-write` 为渐进披露 `references/`、统一跨技能口径并新增技能一致性单测。
+
 0.2.2：适配 DSH 0.4.0-alpha.1——移除 DSH 已下线的 `workflow-ptc` / `tool-workflow` 预设条目与 `workflowEngine` 隔离配置，修复 SapBuddy 预设加载失败（never started）。
 
 0.2.1：修复 **传输请求共享缓存跨任务串用问题**——`taskTransport` 新增 `requestText` 匹配隔离，传入新 `requestText` 时强制新建独立传输请求（同描述仍复用），释放请求后自动清理缓存。
@@ -67,7 +69,7 @@ dsh plugin --profile desktop add sapbuddy-dsh@0.2.2
 
 工具涵盖对象搜索与读码、代码导航、语法诊断与激活、**ABAP ADT 调试**、**多系统连接切换**、ATC 与单元测试、SQL 查询、DDIC、文本池、屏幕文本、消息类、函数模块接口和传输请求。
 
-技能包括 `abap-code-review`、`abap-debug`、`abap-explain`、`abap-templates`、`abap-wiki`、`clean-abap`、`dev-write`、`sap-abap-skills`、`translate-workflow`、`sap-fs`（四类 FS：MD + Claude 风 HTML）、`grilling`（经 sap-fs 加载的追问澄清）、`sap-reports`（经「SAP 报表」插件的 `sap_reports` 工具查询报表；该插件需另行安装：`dsh plugin --profile desktop add @gxx-labs/sap-reports-dsh@0.0.1`）、`sap-pp-bapi`（PP 标准 BAPI/FM 目录，写 PP 相关 FS 或 PP 对象 ABAP 时加载）。
+技能包括 `abap-code-review`、`abap-debug`、`abap-explain`、`abap-templates`、`abap-transport-check`（非 `$TMP` 改后自动三环境对比并生成提测/上线传输请求建议清单）、`abap-wiki`、`clean-abap`、`dev-write`、`sap-abap-skills`、`translate-workflow`、`sap-fs`（四类 FS：MD + Claude 风 HTML）、`grilling`（经 sap-fs 加载的追问澄清）、`sap-reports`（经「SAP 报表」插件的 `sap_reports` 工具查询报表；该插件需另行安装：`dsh plugin --profile desktop add @gxx-labs/sap-reports-dsh@0.0.1`）、`sap-pp-bapi`（PP 标准 BAPI/FM 目录，写 PP 相关 FS 或 PP 对象 ABAP 时加载）。
 
 ## 配置和写入保护
 

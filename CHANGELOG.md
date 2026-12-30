@@ -2,6 +2,23 @@
 
 本文件记录 `sapbuddy-dsh` 的版本变更。版本号遵循语义化：次版本号（如 0.2.0）为新特性发布，修订号（如 0.1.7）为补丁/行为修正。
 
+## 0.2.3 — 2026-12-30
+
+### 新增：改后自动传输请求核查技能（`abap-transport-check`，技能总数 13 → 14）
+
+- **新增 `abap-transport-check` 技能**：在开发系统修改/新建非 `$TMP` 正式包 ABAP 对象并激活通过后自动触发（也支持随时按请求号/对象名体检），默认通过 `connectionId` 同时并行比对开发（DEV）、测试（QAS）与生产（PRD）三环境状态，分别输出「进测试」与「进生产」的必传请求清单、导入顺序与低峰期提醒。
+- **5 项防爆核查红线**：强制拦截函数组 `L<FG>UXX` 漏带同组新建/变更函数模块、DDIC/消息类/被调对象跨请求依赖、共用 INCLUDE 交叉影响、跨人未释放锁与 QAS/PRD 导入差，并支持运输副本（`TRFUNCTION = 'T'`）的 `CORR MERG` 合并清单漏单核验。
+- **同步挂钩**：更新 `cordis.patch.yml`、`defaults/prompts/SYSTEM.md`、`preset/prompts/SYSTEM.md` 与 `dev-write` 技能，将改后自动传输核查纳入默认开发收尾流程。
+
+### 优化：技能渐进披露瘦身、跨技能口径统一与防漂移测试
+
+- **三大核心技能拆分 `references/`（主文件加载直省 77% Token，技术细节零丢失）**：
+  - `abap-templates/SKILL.md`（768 行 → 32 行）拆分为 `references/report.md`、`function-module.md`、`class-oo.md`；
+  - `sap-abap-skills/SKILL.md`（499 行 → 39 行）拆分出 `references/quick-reference.md` 并清理未安装外部技能噪音；
+  - `dev-write/SKILL.md`（153 行 → 62 行）拆分出 `references/fugr-and-fm.md`、`ddic-and-submit.md`，同时补齐 `manage_text_elements` 防选择文本变 `?...` 四条强制规范。
+- **消除规则冲突与实战防坑升级**：统一 `translate-workflow` 与 `dev-write` 的文本元素分工及中文/裸类型建议级口径；修复 `abap-explain` 与 `dev-write` 替换笔误；泛化 `abap-code-review` 并补充共用 INCLUDE、公共函数组 `UXX`、`TCURF` 换算因子、后台 BDC 表控定位等检查项；脱敏 `abap-wiki` 与 `translate-workflow` 内部示例。
+- **单一真相源与自动化校验**：新增 `scripts/sync-skills.mjs` 同步脚本与 `packages/sapbuddy-dsh/test/skills-integrity.test.mjs` 单测（接入 `npm test`），清理残留 `.DS_Store`，确保 `packages/sapbuddy-dsh/skills` 与 `preset/skills` 长期零漂移。
+
 ## 0.2.2 — 2026-12-24
 
 ### 修复：适配 DSH 0.4.0-alpha.1 —— 移除已下线的 workflow 工具行
